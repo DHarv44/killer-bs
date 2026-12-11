@@ -1,0 +1,121 @@
+import { playerTeam } from '../career/create';
+import { NAT_NAMES, RALLIES } from '../career/data';
+import { driverStandings, teamStandings } from '../career/season';
+import type { Career } from '../career/types';
+import { btn, esc, money, type UiRoot } from './dom';
+import { garageAct, garageTab } from './hqGarage';
+import { intelTab, moneyAct, moneyTab } from './hqMoney';
+import { crewProblems, teamAct, teamTab, type TeamTabState } from './hqTeam';
+
+export type HqTab = 'rally' | 'team' | 'garage' | 'money' | 'intel' | 'table';
+const TABS: [HqTab, string][] = [
+  ['rally', 'Rally'],
+  ['team', 'Team'],
+  ['garage', 'Garage'],
+  ['money', 'Money'],
+  ['intel', 'Intel'],
+  ['table', 'Table'],
+];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const SURF: Record<string, string> = { gravel: 'gravel', tarmac: 'tarmac', snow: 'snow and ice' };
+
+export interface HqHooks {
+  startRally(): void;
+  skipRally(): void;
+  save(): void;
+  quit(): void;
+}
+
+/** Team headquarters: the hub between rallies. */
+export class Hq {
+  tab: HqTab = 'rally';
+  private team: TeamTabState = { market: 'driver', seat: null };
+  private table: 'drivers' | 'teams' | 'A' | 'N' = 'drivers';
+
+  constructor(
+    private ui: UiRoot,
+    private c: Career,
+    private hooks: HqHooks,
+  ) {}
+
+  show(keepScroll = false): void {
+    const c = this.c;
+    const me = playerTeam(c);
+    const body = this.tab === 'rally' ? this.rallyTab() : this.tab === 'team' ? teamTab(c, this.team) : this.tab === 'garage' ? garageTab(c) : this.tab === 'money' ? moneyTab(c) : this.tab === 'intel' ? intelTab(c) : this.tableTab();
+    const html = `<div class="page hq"><header class="bar-top"><button class="icon-btn" data-act="quit" aria-label="Main menu">‹</button>
+      <div class="hq-title"><b>${esc(me.name)}</b><span class="dim">${c.year} · round ${Math.min(c.round + 1, c.calendar.length)}/${c.calendar.length}</span></div>
+      <b class="cash ${c.money < 0 ? 'bad' : ''}">${money(c.money)}</b></header>
+      <nav class="tabs">${TABS.map(([k, l]) => btn(l, 'tab', { v: k }, k === this.tab ? 'sel' : '')).join('')}</nav>
+      <div class="scroll">${body}</div></div>`;
+    this.ui.show(html, (a, d) => this.act(a, d), keepScroll);
+  }
+
+  private act(a: string, d: DOMStringMap): void {
+    const c = this.c;
+    if (a === 'tab') {
+      this.tab = d.v as HqTab;
+      this.team.seat = null;
+      return this.show();
+    }
+    if (a === 'quit') return this.hooks.quit();
+    if (a === 'go') return this.hooks.startRally();
+    if (a === 'skip') return this.hooks.skipRally();
+    if (a === 'table') {
+      this.table = d.v as typeof this.table;
+      return this.show(true);
+    }
+    const msg = this.tab === 'team' ? teamAct(c, this.team, a, d) : this.tab === 'garage' ? garageAct(c, a, d) : moneyAct(c, a, d);
+    if (msg) this.ui.toast(msg);
+    this.hooks.save();
+    this.show(true);
+  }
+
+  private rallyTab(): string {
+    const c = this.c;
+    const round = c.calendar[c.round];
+    const def = RALLIES[round.def];
+    const problems = crewProblems(c);
+    const surfaces = [...new Set(round.stages.map((s) => s.surface))].map((s) => SURF[s]).join(' and ');
+    const km = round.stages.reduce((a, s) => a + s.length - 155, 0) / 1000;
+    const me = playerTeam(c);
+    const next = `<div class="rally-card"><p class="kicker">Round ${c.round + 1} · ${MONTHS[def.month - 1]} ${c.year}</p><h2>${esc(def.name)}</h2>
+      <p class="dim">${esc(NAT_NAMES[def.nat] ?? def.nat)} · ${round.stages.length} stage${round.stages.length === 1 ? '' : 's'} · ${km.toFixed(0)} km of ${surfaces} · ${round.fieldSize} entries</p>
+      <p>${esc(def.blurb)}</p>
+      ${problems.length ? `<p class="bad">${problems.map(esc).join(' ')} Sort it out on the Team tab.</p>` : ''}
+      <div class="actions">${btn('Go to the rally', 'go', {}, 'primary', problems.length > 0)}${me.works ? '' : btn('Skip this one', 'skip')}</div></div>`;
+    const cal = c.calendar
+      .map((r, i) => {
+        const d = RALLIES[r.def];
+        const cur = i === c.round;
+        return `<tr class="${cur ? 'cur' : ''}"><td>${MONTHS[d.month - 1]}</td><td>${esc(d.name)}</td><td>${r.done ? esc(r.myBest ?? '') : cur ? 'Next' : ''}</td><td class="dim">${r.done ? esc(r.winner ?? '') : ''}</td></tr>`;
+      })
+      .join('');
+    const ds = driverStandings(c).slice(0, 5);
+    return `<div class="tab-rally">${next}
+      <section><h3>${c.year} calendar</h3><table class="cal"><tbody>${cal}</tbody></table></section>
+      ${ds.length ? `<section><h3>Championship</h3>${standingTable(ds.map((r) => [r.name, r.team, r.points]), this.mine())}</section>` : ''}
+    </div>`;
+  }
+
+  private mine(): Set<string> {
+    const me = playerTeam(this.c);
+    return new Set([me.name, ...this.c.people.filter((p) => p.teamId === me.id && p.role === 'driver').map((p) => p.name)]);
+  }
+
+  private tableTab(): string {
+    const c = this.c;
+    const rows =
+      this.table === 'teams'
+        ? teamStandings(c).map((r) => [r.name, `${r.team} · Group ${r.cls}`, r.points] as [string, string, number])
+        : driverStandings(c, this.table === 'drivers' ? undefined : this.table).map((r) => [r.name, r.team, r.points] as [string, string, number]);
+    const seg = (['drivers', 'teams', 'A', 'N'] as const).map((k) => btn(k === 'drivers' ? 'Drivers' : k === 'teams' ? 'Teams' : `Group ${k}`, 'table', { v: k }, k === this.table ? 'sel' : '')).join('');
+    return `<div class="tab-table"><div class="seg">${seg}</div>${rows.length ? standingTable(rows, this.mine()) : '<p class="dim">No points scored yet this season.</p>'}
+      <p class="note">Points for the top ten overall: 20, 15, 12, 10, 8, 6, 4, 3, 2, 1. Teams score with their best car. Groups A and N score on class position.</p></div>`;
+  }
+}
+
+function standingTable(rows: [string, string, number][], mine: Set<string>): string {
+  return `<table class="standings"><tbody>${rows
+    .map(([n, t, p], i) => `<tr class="${mine.has(n) ? 'me' : ''}"><td>${i + 1}</td><td>${esc(n)}</td><td class="dim">${esc(t)}</td><td>${p}</td></tr>`)
+    .join('')}</tbody></table>`;
+}

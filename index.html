@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#121417" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>Killer B's</title>
+    <meta
+      name="claude:search"
+      content="Killer B's, a 1980s Group B rally team manager: build a team from a garage, privateer or works start, hire drivers and staff, develop and homologate cars, win sponsors, spy on rivals, and watch every stage simulated on full vehicle physics with crowds, incidents and a live timing tower. Phone-first, portrait or landscape."
+    />
+  </head>
+  <body data-phase="ui">
+    <canvas id="view" aria-label="Rally stage broadcast"></canvas>
+
+    <div id="hud">
+      <div class="plate" id="w-car">
+        <div class="who"><b id="w-num"></b><span id="w-name"></span><i id="w-class"></i></div>
+        <div class="team" id="w-team"></div>
+        <div class="clock"><span id="w-time">0:00.0</span><em id="w-split"></em><span class="kmh" id="w-kmh"></span></div>
+      </div>
+      <div class="w-panel">
+        <div class="w-controls">
+          <button id="btn-menu" class="icon-btn" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14" /></svg></button>
+          <div class="seg" id="seg-speed" aria-label="Playback speed"><button data-speed="1">1×</button><button data-speed="4">4×</button><button data-speed="16">16×</button></div>
+          <button id="btn-cam" class="pill cam" aria-label="Camera mode"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-2h6l2 2h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg><span id="cam-label">Director</span></button>
+          <button id="btn-auto" class="pill" aria-label="Let the director pick the car">Auto</button>
+          <button id="btn-results" class="pill primary">Results</button>
+        </div>
+        <p class="status" id="w-status"></p>
+        <ol id="tower" class="tower"></ol>
+      </div>
+    </div>
+
+    <div id="w-banner" hidden></div>
+    <pre id="perf" hidden></pre>
+    <section id="ui" class="ui" hidden></section>
+
+    <section id="screen-loading" class="screen" hidden>
+      <div class="card slim"><p class="kicker" id="loading-text">Building stage</p><div class="bar"><i></i></div></div>
+    </section>
+
+    <section id="screen-setup" class="screen" hidden>
+      <div class="card wide">
+        <p class="kicker">Prototype · stage simulation</p>
+        <div class="split setup">
+          <div>
+            <h1 id="stage-name">Forest stage</h1>
+            <p class="meta" id="stage-meta">Gravel</p>
+            <p class="meta strong" id="stage-character"></p>
+          </div>
+          <div class="settings">
+            <div class="setting">
+              <span>Your tires</span>
+              <div class="seg" id="seg-tire"><button data-tire="soft">Soft</button><button data-tire="hard">Hard</button></div>
+            </div>
+            <div class="setting">
+              <span>Your suspension</span>
+              <div class="seg" id="seg-susp"><button data-susp="soft">Soft</button><button data-susp="medium">Medium</button><button data-susp="stiff">Stiff</button></div>
+            </div>
+            <div class="setting">
+              <span>Field size</span>
+              <div class="seg" id="seg-field"><button data-field="12">12</button><button data-field="24">24</button><button data-field="48">48</button></div>
+            </div>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="primary" data-act="go">Simulate and watch</button>
+          <button data-act="new">New stage</button>
+          <button data-act="title">Main menu</button>
+        </div>
+        <p class="hint">Soft tires grip harder but wear fast on abrasive stone. Soft suspension keeps the wheels down on broken roads; stiff is sharper on smooth ones. Every car is driven by an AI on the full physics, in the background.</p>
+      </div>
+    </section>
+
+    <section id="screen-menu" class="screen" hidden>
+      <div class="card wide">
+        <p class="kicker">Paused</p>
+        <div class="split">
+          <div class="actions col">
+            <button class="primary" data-act="resume">Resume</button>
+            <button data-act="setup" id="btn-leave">Back to stage setup</button>
+          </div>
+          <div class="settings">
+            <div class="setting">
+              <span>Resolution</span>
+              <div class="seg" id="seg-quality"><button data-q="low">Low</button><button data-q="medium">Medium</button><button data-q="high">High</button></div>
+            </div>
+            <div class="setting">
+              <span>Performance readout</span>
+              <div class="seg" id="seg-perf"><button data-perf="off">Off</button><button data-perf="on">On</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="screen-results" class="screen" hidden>
+      <div class="card wide results">
+        <p class="kicker">Stage results</p>
+        <div class="table-wrap"><table id="results-table"></table></div>
+        <p class="meta" id="bench"></p>
+        <div class="actions">
+          <button class="primary" data-act="new">Next stage</button>
+          <button data-act="again">Watch again</button>
+          <button data-act="title">Main menu</button>
+        </div>
+      </div>
+    </section>
+
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

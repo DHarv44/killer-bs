@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest';
+import { hire, develop } from '../src/career/actions';
+import { carOffers, createCareer, playerTeam } from '../src/career/create';
+import { simEntries, rivalSetups, startRally, stageFor } from '../src/career/rallyField';
+import { resolveStage, service } from '../src/career/rallyStage';
+import { classification, driverStandings, endSeason, finishRally } from '../src/career/season';
+import type { Career, CareerSettings } from '../src/career/types';
+import { runStage } from '../src/sim/runStage';
+
+const settings = (over: Partial<CareerSettings> = {}): CareerSettings => ({
+  team: 'Test Racing', country: 'FIN', colors: { body: 0xffffff, stripe: 0x2a5db0 }, difficulty: 'privateer', startYear: 1985,
+  preset: 'custom', rallies: 3, stages: 2, cars: 1, reserve: false, ...over,
+});
+
+function staff(c: Career): void {
+  const me = playerTeam(c);
+  const free = (role: string) => c.people.filter((p) => p.role === role && p.teamId === null && p.status === 'ok').sort((a, b) => b.rating - a.rating);
+  me.crews.forEach((_, i) => {
+    expect(hire(c, free('driver')[6].id, { kind: 'driver', car: i })).toBeNull();
+    expect(hire(c, free('codriver')[4].id, { kind: 'codriver', car: i })).toBeNull();
+  });
+  expect(hire(c, free('engineer')[3].id, { kind: 'engineer' })).toBeNull();
+  expect(hire(c, free('mechanic')[3].id, { kind: 'mechanic' })).toBeNull();
+}
+
+/** Run a whole rally headless, the way the app does it. */
+function runRally(c: Career): void {
+  c.rally = startRally(c);
+  const rs = c.rally;
+  const round = c.calendar[c.round];
+  while (rs.stage < round.stages.length) {
+    if (rs.serviceDue) service(c, rs);
+    const spec = round.stages[rs.stage];
+    rivalSetups(c, rs, spec);
+    const st = stageFor(spec);
+    const runs = simEntries(rs).map((e) => runStage(st, e, 7 + rs.stage));
+    resolveStage(c, rs, runs);
+  }
+  finishRally(c);
+}
+
+describe('career', () => {
+  it('builds a world with real-shaped fields', () => {
+    const s = settings();
+    const c = createCareer(s, { kind: 'buy', offer: carOffers(s, 1)[0] }, 42);
+    expect(c.teams.filter((t) => t.works).length).toBeGreaterThanOrEqual(4);
+    expect(c.calendar).toHaveLength(3);
+    expect(c.calendar[0].stages).toHaveLength(2);
+    expect(c.people.filter((p) => p.teamId === null && p.role === 'driver').length).toBeGreaterThan(10);
+    expect(playerTeam(c).crews).toHaveLength(1);
+  });
+
+  it('runs a season: rallies resolve, points and money move, the year turns', () => {
+    const s = settings();
+    const c = createCareer(s, { kind: 'buy', offer: carOffers(s, 1)[0] }, 7);
+    staff(c);
+    const money0 = c.money;
+    expect(develop(c, playerTeam(c).crews[0].car, 'engine')).toBeNull();
+    for (let r = 0; r < 3; r++) {
+      c.rally = startRally(c);
+      const n = c.rally.entrants.length;
+      expect(n).toBeGreaterThanOrEqual(c.calendar[c.round].fieldSize - 2);
+      expect(c.rally.entrants.filter((e) => e.physics).length).toBeLessThanOrEqual(16);
+      c.rally = null;
+      runRally(c);
+    }
+    expect(c.round).toBe(3);
+    expect(c.money).not.toBe(money0);
+    const ds = driverStandings(c);
+    expect(ds[0].points).toBeGreaterThanOrEqual(20);
+
+    const rep = endSeason(c);
+
+    expect(rep.lines.length).toBeGreaterThan(0);
+    expect(c.year).toBe(1986);
+    expect(c.calendar.every((r) => !r.done)).toBe(true);
+  }, 240000);
+
+  it('classifies works Group B ahead of production cars on average', () => {
+    const s = settings({ rallies: 3, stages: 2 });
+    const c = createCareer(s, { kind: 'works', maker: 'Valcour' }, 9);
+    staff(c);
+    runRally(c);
+    // finishRally cleared the rally; re-run one to inspect the classification.
+    c.rally = startRally(c);
+    const rs = c.rally;
+    const round = c.calendar[c.round];
+    while (rs.stage < round.stages.length) {
+      const spec = round.stages[rs.stage];
+      rivalSetups(c, rs, spec);
+      const st = stageFor(spec);
+      resolveStage(c, rs, simEntries(rs).map((e) => runStage(st, e, 3)));
+    }
+    const cls = classification(rs.entrants);
+    const avg = (k: string) => {
+      const xs = cls.map((e, i) => (e.cls === k ? i : -1)).filter((i) => i >= 0);
+      return xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
+    };
+    expect(avg('B')).toBeLessThan(avg('N'));
+  }, 240000);
+});
