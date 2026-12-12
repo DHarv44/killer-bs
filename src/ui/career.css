@@ -48,6 +48,9 @@ body[data-view='hq'] .bar-top, body[data-view='create'] .bar-top { padding-left:
 .tabs { display: flex; gap: 4px; padding: 6px 8px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid rgba(244, 241, 232, 0.12); }
 .tabs::-webkit-scrollbar { display: none; }
 .tabs button { flex: 1 0 auto; border: 0; height: 40px; }
+.page.hq > .bar-top { order: -2; }
+.page.hq > .tabs { order: -1; }
+.ui .tabs .tab svg { display: none; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .actions.col { flex-direction: column; align-items: stretch; }
 .toast {
@@ -156,11 +159,15 @@ body[data-view='hq'] .bar-top, body[data-view='create'] .bar-top { padding-left:
 #w-banner[hidden] { display: none; }
 
 @media (orientation: portrait) {
-  body[data-view='hq'][data-phase='ui'] #view { height: 30vh; }
-  body[data-view='hq'] .ui .page { width: 100%; margin-top: 30vh; height: 70vh; box-shadow: 0 -12px 30px rgba(0, 0, 0, 0.35); }
+  /* Portrait HQ: the page gets the whole screen; the workshop picture shows only on the Garage tab. */
+  body[data-view='hq'][data-phase='ui'] #view { height: 0; }
+  body[data-view='hq'] .ui .page { width: 100%; margin-top: 0; height: 100vh; box-shadow: none; }
+  body[data-view='hq'][data-hqtab='garage'][data-phase='ui'] #view { height: 30vh; }
+  body[data-view='hq'][data-hqtab='garage'] .ui .page { margin-top: 30vh; height: 70vh; box-shadow: 0 -12px 30px rgba(0, 0, 0, 0.35); }
   @supports (height: 1dvh) {
-    body[data-view='hq'][data-phase='ui'] #view { height: 30dvh; }
-    body[data-view='hq'] .ui .page { margin-top: 30dvh; height: 70dvh; }
+    body[data-view='hq'] .ui .page { height: 100dvh; }
+    body[data-view='hq'][data-hqtab='garage'][data-phase='ui'] #view { height: 30dvh; }
+    body[data-view='hq'][data-hqtab='garage'] .ui .page { margin-top: 30dvh; height: 70dvh; }
     body[data-view='create'][data-phase='ui'] #view { height: 36dvh; }
     body[data-view='create'] .ui .page { margin-top: 36dvh; height: 64dvh; }
   }
@@ -344,3 +351,28 @@ body[data-view='hq'] .bar-top, body[data-view='create'] .bar-top { padding-left:
   .ui .era { height: 50px; }
   .wizard .bar-bottom { padding-top: 8px; padding-bottom: calc(8px + var(--sb)); }
 }
+
+/* Portrait: the HQ tabs become a bottom tab bar, in thumb reach, all six visible. */
+@media (orientation: portrait) {
+  .page.hq > .tabs {
+    order: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; overflow: visible;
+    padding: 4px calc(4px + var(--sr)) calc(4px + var(--sb)) calc(4px + var(--sl));
+    border-bottom: 0; border-top: 1px solid rgba(244, 241, 232, 0.14); background: #15171a;
+  }
+  .ui .tabs .tab {
+    height: 56px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--dim);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; font-weight: 700;
+  }
+  .ui .tabs .tab svg { display: block; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .ui .tabs .tab.sel { background: none; color: var(--yellow); }
+  .ui .tabs .tab.sel svg { stroke-width: 2.4; }
+  .page.hq .bar-top { min-height: 52px; }
+  .setup-row { flex-direction: column; align-items: stretch; gap: 6px; padding: 8px 0; border-top: 1px solid rgba(244, 241, 232, 0.08); }
+  .setup-row b { flex: none; }
+  /* Messages sit above the bottom tab bar, not on it. */
+  body[data-view='hq'] .toast { bottom: calc(76px + var(--sb)); }
+  .setup-k { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .setup-k .seg { flex: 0 1 auto; }
+}
+.setup-k { display: inline-flex; align-items: center; gap: 8px; }
+.setup-k > span { color: var(--dim); font-size: 13px; }

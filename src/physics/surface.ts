@@ -25,6 +25,7 @@ export const SURFACES: Record<SurfaceId, Surface> = {
   // climbing a little as the sideways tire digs into the loose stones (muSlide
   // above 1). The fast way through a corner is sideways.
   gravel: { id: 'gravel', muPeak: 1.0, muSlide: 1.15, peakSlip: 0.3, falloff: 2.0, rolling: 0.025 },
-  snow: { id: 'snow', muPeak: 0.6, muSlide: 0.92, peakSlip: 0.32, falloff: 3.0, rolling: 0.03 },
+  // Packed snow on studded rally tires: well under gravel, far better than a road car on snow.
+  snow: { id: 'snow', muPeak: 0.75, muSlide: 0.95, peakSlip: 0.3, falloff: 3.0, rolling: 0.03 },
   grass: { id: 'grass', muPeak: 0.7, muSlide: 0.85, peakSlip: 0.25, falloff: 2.5, rolling: 0.06 },
 };

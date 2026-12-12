@@ -60,7 +60,7 @@ export class RallyScreen {
       const setups = rs.serviceDue
         ? mine
             .filter((e) => !e.out)
-            .map((e) => `<div class="setup-row"><b>${esc(e.name)}</b>${this.setupSeg(e, 'tire', [['soft', 'Soft'], ['hard', 'Hard']])}${this.setupSeg(e, 'suspension', [['soft', 'Soft'], ['medium', 'Medium'], ['stiff', 'Stiff']])}</div>`)
+            .map((e) => `<div class="setup-row"><b>${esc(e.name)}</b><label class="setup-k"><span>Tires</span>${this.setupSeg(e, 'tire', [['soft', 'Soft'], ['hard', 'Hard']])}</label><label class="setup-k"><span>Suspension</span>${this.setupSeg(e, 'suspension', [['soft', 'Soft'], ['medium', 'Medium'], ['stiff', 'Stiff']])}</label></div>`)
             .join('')
         : '';
       next = `<div class="rally-card"><p class="kicker">Stage ${rs.stage + 1} of ${round.stages.length}</p><h2>SS${rs.stage + 1} · ${SURF[spec.surface]}, ${km} km</h2>

@@ -40,6 +40,18 @@ export class Dust {
   private lifeScale = 1;
   private mat: ShaderMaterial;
 
+  /**
+   * How thick the cloud may look for this camera. Chase and on-board look
+   * through the cloud at the car, so what is in front of it is thinned out;
+   * from the helicopter the whole cloud is halved.
+   */
+  setView(shot: 'chase' | 'trackside' | 'heli' | 'onboard', focusDistance: number): void {
+    const u = this.mat.uniforms;
+    u.focus.value = focusDistance;
+    u.clear.value = shot === 'chase' ? 0.12 : shot === 'onboard' ? 0.08 : shot === 'trackside' ? 0.5 : 0.6;
+    u.opacity.value = shot === 'heli' ? 0.5 : 1;
+  }
+
   /** Dust for gravel, spray for snow, a faint haze of tire smoke on tarmac. */
   setSurface(surface: 'gravel' | 'tarmac' | 'snow'): void {
     const [c, s, a] = surface === 'snow' ? [0xffffff, 0xc8d3dd, 1] : surface === 'tarmac' ? [0xf2f2ef, 0xb4b4b0, 0.45] : [0xf3ead6, 0xb9a888, 1];
@@ -65,9 +77,10 @@ export class Dust {
       transparent: true,
       depthWrite: false,
       blending: NormalBlending,
-      uniforms: { color: { value: color }, shade: { value: new Color(0xb9a888) } },
+      uniforms: { color: { value: color }, shade: { value: new Color(0xb9a888) }, focus: { value: 1e4 }, clear: { value: 1 }, opacity: { value: 1 } },
       vertexShader: /* glsl */ `
         attribute vec4 puff; attribute vec2 look;
+        uniform float focus; uniform float clear; uniform float opacity;
         varying vec2 vUv; varying float vA;
         void main() {
           vec4 mv = modelViewMatrix * vec4(puff.xyz, 1.0);
@@ -78,6 +91,9 @@ export class Dust {
           // Thin out puffs right at the lens so the screen never fogs solid.
           float d = -mv.z;
           vA = look.x * smoothstep(1.2, 4.8, d);
+          // Between the camera and the car being followed: thin it right out,
+          // so the car reads through its own cloud. Behind the car: full.
+          vA *= mix(clear, 1.0, smoothstep(focus - 3.0, focus + 0.5, d)) * opacity;
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */ `

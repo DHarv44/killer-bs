@@ -364,6 +364,8 @@ resultsBtn.addEventListener('click', () => {
 autoBtn.addEventListener('click', () => session?.director.setAuto());
 document.getElementById('btn-cam')!.addEventListener('click', cycleCamera);
 window.addEventListener('resize', resize);
+// The canvas also changes size without a window resize (portrait HQ tabs): keep the renderer in step.
+new ResizeObserver(() => resize()).observe(world.renderer.domElement);
 screen.orientation?.addEventListener?.('change', resize);
 onBackground(pause);
 window.addEventListener('keydown', (e) => {

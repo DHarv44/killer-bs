@@ -16,6 +16,15 @@ const TABS: [HqTab, string][] = [
   ['intel', 'Intel'],
   ['table', 'Table'],
 ];
+/** Simple line icons for the tab bar (24×24, stroked). */
+const ICON: Record<HqTab, string> = {
+  rally: '<path d="M6 21V4M6 4h11l-2 4 2 4H6"/>',
+  team: '<circle cx="9" cy="8" r="3.2"/><circle cx="17" cy="9.5" r="2.4"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M15 14.5c3 0 6 1.8 6 5.5"/>',
+  garage: '<path d="M14.5 6.5a4 4 0 0 0 5 5L12 19a2.1 2.1 0 0 1-3-3l7.5-7.5a4 4 0 0 0-2-2z"/>',
+  money: '<path d="M12 3v18M16.5 7.5c-.6-1.6-2.4-2.5-4.5-2.5-2.6 0-4.5 1.3-4.5 3.3 0 4.7 9.5 2.6 9.5 7.3 0 2-2 3.4-5 3.4-2.4 0-4.3-1-5-2.8"/>',
+  intel: '<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  table: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4c0 3 1.5 4.5 3.5 4.5M17 6h3c0 3-1.5 4.5-3.5 4.5"/>',
+};
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const SURF: Record<string, string> = { gravel: 'gravel', tarmac: 'tarmac', snow: 'snow and ice' };
 
@@ -50,9 +59,11 @@ export class Hq {
     const html = `<div class="page hq"><header class="bar-top"><button class="icon-btn" data-act="quit" aria-label="Main menu">‹</button>
       <div class="hq-title"><b>${esc(me.name)}</b><span class="dim">${c.year} · round ${Math.min(c.round + 1, c.calendar.length)}/${c.calendar.length}</span></div>
       <b class="cash ${c.money < 0 ? 'bad' : ''}">${money(c.money)}</b></header>
-      <nav class="tabs">${TABS.map(([k, l]) => btn(l, 'tab', { v: k }, k === this.tab ? 'sel' : '')).join('')}</nav>
-      <div class="scroll">${body}</div></div>`;
+      <div class="scroll">${body}</div>
+      <nav class="tabs" aria-label="Headquarters">${TABS.map(([k, l]) => `<button class="tab${k === this.tab ? ' sel' : ''}" data-act="tab" data-v="${k}" aria-current="${k === this.tab ? 'page' : 'false'}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg><span>${l}</span></button>`).join('')}</nav></div>`;
     this.ui.show(html, (a, d) => this.act(a, d), keepScroll);
+    // Portrait shows the workshop picture only on the Garage tab: elsewhere the page gets the room.
+    document.body.dataset.hqtab = this.tab;
     this.hooks.focusCar(this.tab === 'garage' && this.garage.view === 'cars' ? this.garage.car : null);
   }
 

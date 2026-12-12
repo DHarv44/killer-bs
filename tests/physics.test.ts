@@ -32,7 +32,7 @@ describe('vehicle physics', () => {
   it.each([
     ['tarmac', 32, 46],
     ['gravel', 34, 52],
-    ['snow', 55, 90],
+    ['snow', 48, 90], // studded rally tires on packed snow
   ] as const)('stops from 100 km/h on %s in %i–%i m', (surface, lo, hi) => {
     const d = stoppingDistance(surface);
     expect(d).toBeGreaterThan(lo);

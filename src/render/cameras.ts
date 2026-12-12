@@ -20,7 +20,7 @@ interface Spot {
   why: 'jump' | 'hairpin' | 'corner';
 }
 
-type Shot = 'chase' | 'trackside' | 'heli' | 'onboard';
+export type Shot = 'chase' | 'trackside' | 'heli' | 'onboard';
 
 const _a = new Vector3();
 const _b = new Vector3();
@@ -37,6 +37,11 @@ export class CameraRig {
   private spots: Spot[] = [];
   private shot: Shot = 'chase';
   private shotTime = 0;
+
+  /** The shot on screen right now (the director's pick, or the chosen mode). */
+  get activeShot(): Shot {
+    return this.shot;
+  }
   private heliPos = new Vector3();
   private heliReady = false;
   private lastTarget = -1;

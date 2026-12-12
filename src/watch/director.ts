@@ -97,6 +97,8 @@ export class Director {
       if (m?.root.visible) {
         const pose = this.pb.pose(target, _p, _q);
         this.cam.update(target.entry.id, m, target.progress, Math.abs(pose?.speed ?? 0), dt * Math.min(this.pb.speed, 4), this.stage, this.vel.get(target.entry.id));
+        // Keep the followed car visible through its own dust and smoke.
+        this.dust.setView(this.cam.activeShot, this.cam.camera.position.distanceTo(m.root.position));
       } else this.startLineShot();
     }
     if (!this.auto && target) this.followed = target.entry.id;
