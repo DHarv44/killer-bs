@@ -52,6 +52,24 @@ export function buildRocks(stage: Stage): InstancedMesh {
   return mesh;
 }
 
+/** Stone parapets along mountain roads: merged boxes, one draw call. */
+export function buildWalls(stage: Stage): Mesh | null {
+  if (!stage.walls.length) return null;
+  // Pale limestone with a darker coping, so the line of the wall reads against the rock.
+  const boxes: BoxSpec[] = stage.walls.flatMap((w, i): BoxSpec[] => {
+    const tone = 0.9 + ((i * 0.618) % 1) * 0.14;
+    const body = new Color(0xe2dccb).multiplyScalar(tone).getHex();
+    return [
+      { size: [0.5, 0.95, w.len], pos: [w.x, w.y + 0.02, w.z], rot: [0, w.yaw, 0], color: body },
+      { size: [0.62, 0.14, w.len], pos: [w.x, w.y + 0.55, w.z], rot: [0, w.yaw, 0], color: 0x9c9482 },
+    ];
+  });
+  const mesh = new Mesh(mergeBoxes(boxes), new MeshLambertMaterial({ vertexColors: true }));
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
 /** Start and finish gantries plus distance boards every 500 m. */
 export function buildProps(stage: Stage): Group {
   const g = new Group();

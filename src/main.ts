@@ -12,7 +12,8 @@ import { WatchSession, type WatchDeps } from './app/watchSession';
 import { StageView } from './game/stageView';
 import { PerfReadout } from './hud/perf';
 import { Screens, segmented, type Quality } from './hud/screens';
-import { blockBrowserGestures, enterFullscreen, isTouchDevice, onBackground, storage } from './platform/device';
+import awakeVideo from './platform/awake.mp4';
+import { blockBrowserGestures, enterFullscreen, isTouchDevice, onBackground, ScreenAwake, storage } from './platform/device';
 import { CAM_LABEL, type CamMode } from './render/cameras';
 import { ChaseCam } from './render/chaseCam';
 import { Dust } from './render/dust';
@@ -41,6 +42,7 @@ const perf = new PerfReadout();
 const dust = new Dust();
 world.scene.add(dust.mesh);
 const ui = new UiRoot('ui');
+const awake = new ScreenAwake(awakeVideo);
 const tower = new Tower((id) => session?.director.pick(id));
 const deps: WatchDeps = { world, cam, dust, hud: new BroadcastHud(), tower, banner: document.getElementById('w-banner')! };
 
@@ -80,9 +82,14 @@ function cycleCamera(): void {
   storage.set('rally.cam', camMode);
 }
 
+/** Phases where the player is watching or waiting on a stage: the screen stays on. */
+const AWAKE_PHASES = new Set(['loading', 'watch', 'menu', 'results']);
+
 function setPhase(p: string): void {
   phase = p;
   body.dataset.phase = p;
+  if (AWAKE_PHASES.has(p)) awake.on();
+  else awake.off();
   if (p !== 'ui') ui.hide();
   else screens.show(null);
   resize();

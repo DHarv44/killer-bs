@@ -6,7 +6,7 @@ import { enterFullscreen, isTouchDevice, storage } from '../platform/device';
 import type { CamMode } from '../render/cameras';
 import { generateField } from '../sim/entries';
 import { describeStage, teamSetup, type Setup } from '../sim/setup';
-import { quickSpec } from '../stage/spec';
+import { quickSpec, type StageSurface } from '../stage/spec';
 import type { Stage } from '../stage/stage';
 import { WatchSession, type WatchDeps } from './watchSession';
 
@@ -28,6 +28,7 @@ export class QuickStage {
     tire: storage.get('rally.tire') === 'hard' ? 'hard' : 'soft',
     suspension: (['soft', 'medium', 'stiff'] as const).find((v) => v === storage.get('rally.susp')) ?? 'medium',
   };
+  private surface: StageSurface = (['gravel', 'tarmac', 'snow'] as const).find((v) => v === storage.get('rally.surface')) ?? 'gravel';
   private stage: Stage | null = null;
   private session: WatchSession | null = null;
 
@@ -36,6 +37,11 @@ export class QuickStage {
       this.fieldSize = Number(v);
       storage.set('rally.field', v);
       this.info();
+    });
+    segmented('seg-surface', 'surface', this.surface, (v) => {
+      this.surface = v as StageSurface;
+      storage.set('rally.surface', v);
+      this.load(this.seed);
     });
     segmented('seg-tire', 'tire', this.setup.tire, (v) => {
       this.setup.tire = v as Setup['tire'];
@@ -82,8 +88,9 @@ export class QuickStage {
     this.q.setPhase('loading');
     requestAnimationFrame(() =>
       setTimeout(() => {
-        this.stage = this.q.view.load(quickSpec(seed));
-        this.q.deps.world.setMood('gravel');
+        this.stage = this.q.view.load(quickSpec(seed, this.surface));
+        this.q.deps.world.setMood(this.surface);
+        this.q.deps.dust.setSurface(this.surface);
         this.info();
         this.startLine();
         this.q.screens.show('setup');
@@ -96,8 +103,9 @@ export class QuickStage {
     const st = this.stage;
     if (!st) return;
     const s = this.q.screens;
-    s.setText('stage-name', `Forest stage ${this.seed}`);
-    s.setText('stage-meta', `${((st.finishS - st.startS) / 1000).toFixed(1)} km of gravel · ${this.fieldSize} entries`);
+    const kind = { gravel: ['Forest stage', 'gravel'], tarmac: ['Mountain stage', 'tarmac'], snow: ['Snow stage', 'snow and ice'] }[this.surface];
+    s.setText('stage-name', `${kind[0]} ${this.seed}`);
+    s.setText('stage-meta', `${((st.finishS - st.startS) / 1000).toFixed(1)} km of ${kind[1]} · ${this.fieldSize} entries`);
     const ch = describeStage(st.track.rough, st.track.abrasion);
     const rough = ch.broken > 0.5 ? 'Rough, broken road' : ch.broken > 0.25 ? 'Patchy road, rough in places' : 'Smooth, fast road';
     const wear = ch.abrasion > 1.25 ? 'sharp stone that eats tires' : ch.abrasion < 0.8 ? 'soft sandy gravel, easy on tires' : 'average tire wear';

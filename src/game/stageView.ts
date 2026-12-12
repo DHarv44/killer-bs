@@ -1,6 +1,6 @@
 import { Group, Mesh, type Scene } from 'three';
 import { buildStageMesh } from '../render/stageMesh';
-import { buildProps, buildRocks, buildTrees } from '../render/sceneryMesh';
+import { buildProps, buildRocks, buildTrees, buildWalls } from '../render/sceneryMesh';
 import { buildStage, type Stage } from '../stage/stage';
 import type { StageSpec } from '../stage/spec';
 
@@ -16,6 +16,8 @@ export class StageView {
     const stage = buildStage(spec);
     const g = new Group();
     g.add(buildStageMesh(stage), buildTrees(stage), buildRocks(stage), buildProps(stage));
+    const walls = buildWalls(stage);
+    if (walls) g.add(walls);
     this.scene.add(g);
     this.group = g;
     this.stage = stage;

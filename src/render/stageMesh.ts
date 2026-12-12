@@ -1,7 +1,6 @@
 import { BufferGeometry, Color, Float32BufferAttribute, Group, Mesh, MeshLambertMaterial } from 'three';
 import { hash2 } from '../core/rng';
 import { smoothstep } from '../core/math';
-import { naturalHeight } from '../stage/terrain';
 import { newHit } from '../stage/track';
 import type { Stage } from '../stage/stage';
 import type { StageSurface } from '../stage/spec';
@@ -10,11 +9,12 @@ const CHUNK = 64;
 const RES = 32; // cells per chunk side (2 m)
 const CORRIDOR = 95;
 
-/** Ground and road colors per surface: [grass A, grass B, verge, road, wheel tracks, road edge]. */
+/** Ground and road colors per surface: [grass A, grass B, verge, road, wheel tracks, road edge, rock]. */
 const PALETTES: Record<StageSurface, number[]> = {
-  gravel: [0x7d8a5a, 0x667449, 0x8b7a5c, 0xb3a184, 0x9a8a70, 0x8f7e63],
-  tarmac: [0x76885a, 0x5f7346, 0x7a7466, 0x55575a, 0x4a4c4f, 0xb9b6ad],
-  snow: [0xeef2f5, 0xdfe6ec, 0xd5dde4, 0xc9d2da, 0xa9b4bf, 0xe6ecf1],
+  gravel: [0x7d8a5a, 0x667449, 0x8b7a5c, 0xb3a184, 0x9a8a70, 0x8f7e63, 0x857d70],
+  // Dry Mediterranean scrub, pale limestone where the hill is too steep for it.
+  tarmac: [0x8a8e58, 0x6f7746, 0x9a8f78, 0x4e5054, 0x424448, 0xd8d4c8, 0x8f8574],
+  snow: [0xeef2f5, 0xdfe6ec, 0xd5dde4, 0xc9d2da, 0xa9b4bf, 0xe6ecf1, 0x8d959c],
 };
 
 /** Terrain as world-aligned chunks near the road; road as a ribbon laid on top. */
@@ -56,7 +56,8 @@ function terrainChunks(stage: Stage): BufferGeometry[] {
   const tr = stage.track;
   const step = CHUNK / RES;
   const c = new Color();
-  const [GRASS_A, GRASS_B, DIRT] = PALETTES[stage.surface].map((v) => new Color(v));
+  const [GRASS_A, GRASS_B, DIRT, , , , ROCK] = PALETTES[stage.surface].map((v) => new Color(v));
+  const nearRoad = new Float32Array((RES + 1) * (RES + 1));
   for (const [cx, cz] of chunkKeys(stage)) {
     const verts = (RES + 1) * (RES + 1);
     const pos = new Float32Array(verts * 3);
@@ -69,7 +70,7 @@ function terrainChunks(stage: Stage): BufferGeometry[] {
         tr.closest(x, z, hit, CORRIDOR + 40);
         const d = hit.dist;
         if (d < CORRIDOR) near = true;
-        let y = d === Infinity ? naturalHeight(x, z, stage.seedUsed) : stage.terrain.height(x, z);
+        let y = d === Infinity ? stage.terrain.natural(x, z) : stage.terrain.height(x, z);
         const hw = d === Infinity ? 0 : tr.widthAt(hit);
         if (d < hw + 1.0) y -= 0.25; // tucked under the road ribbon
         const k = (j * (RES + 1) + i) * 3;
@@ -78,11 +79,27 @@ function terrainChunks(stage: Stage): BufferGeometry[] {
         pos[k + 2] = z;
         c.copy(GRASS_A).lerp(GRASS_B, hash2(Math.floor(x / 6), Math.floor(z / 6), 7) * 0.8);
         c.lerp(DIRT, 1 - smoothstep(hw + 1, hw + 6, d));
+        nearRoad[j * (RES + 1) + i] = d < hw + 1.5 ? 1 : 0;
         col[k] = c.r;
         col[k + 1] = c.g;
         col[k + 2] = c.b;
       }
     if (!near) continue;
+    // Bare rock where the ground is too steep to hold soil: road cuts and drops.
+    for (let j = 0; j <= RES; j++)
+      for (let i = 0; i <= RES; i++) {
+        const v = j * (RES + 1) + i;
+        if (nearRoad[v]) continue;
+        const y = (a: number, b: number) => pos[(Math.min(RES, Math.max(0, b)) * (RES + 1) + Math.min(RES, Math.max(0, a))) * 3 + 1];
+        const gx = (y(i + 1, j) - y(i - 1, j)) / (2 * step);
+        const gz = (y(i, j + 1) - y(i, j - 1)) / (2 * step);
+        const r = smoothstep(0.8, 1.3, Math.hypot(gx, gz)) * (0.8 + 0.2 * hash2(i + cx * RES, j + cz * RES, 11));
+        if (r <= 0) continue;
+        const k = v * 3;
+        col[k] += (ROCK.r - col[k]) * r;
+        col[k + 1] += (ROCK.g - col[k + 1]) * r;
+        col[k + 2] += (ROCK.b - col[k + 2]) * r;
+      }
     const idx: number[] = [];
     for (let j = 0; j < RES; j++)
       for (let i = 0; i < RES; i++) {

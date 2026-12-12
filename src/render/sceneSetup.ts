@@ -25,7 +25,8 @@ export const PALETTE = {
 
 const MOODS = {
   gravel: { horizon: 0xd9d3c4, fog: 0xc9c6bb, groundFill: 0x5d5646 },
-  tarmac: { horizon: 0xd6d6d0, fog: 0xc4c7c4, groundFill: 0x55564f },
+  // Mountain tarmac: dry, bright, a warm haze over the valleys.
+  tarmac: { horizon: 0xe4dac2, fog: 0xd8cfb8, groundFill: 0x6b5f49 },
   snow: { horizon: 0xe8edf2, fog: 0xdfe5eb, groundFill: 0x9aa6b2 },
 };
 

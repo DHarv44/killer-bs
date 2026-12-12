@@ -7,6 +7,8 @@ export interface LayoutOptions {
   minRadius: number; // tightest allowed corner, m
   clearance: number; // min distance between road sections far apart along the road, m
   switchbackGap: number; // min distance between the stacked legs of a switchback, m
+  /** forest: flowing gravel roads. mountain: tarmac cols, a corner every few seconds and hairpin ladders. */
+  profile?: 'forest' | 'mountain';
 }
 
 export const DEFAULT_LAYOUT: LayoutOptions = { length: 2800, spacing: 2, minRadius: 9, clearance: 34, switchbackGap: 22 };
@@ -19,7 +21,8 @@ export interface Feature {
 
 type Kind = 'straight' | 'sweeper' | 'medium' | 'tight' | 'hairpin' | 'switchback';
 // [weight, heading change range (rad), step range (m)] — tuned for a twisty, demanding gravel stage
-const KINDS: Record<Kind, [number, [number, number], [number, number]]> = {
+type KindTable = Record<Kind, [number, [number, number], [number, number]]>;
+const FOREST: KindTable = {
   straight: [0.2, [0, 0.1], [100, 160]],
   sweeper: [0.2, [0.15, 0.4], [70, 110]],
   medium: [0.24, [0.45, 0.8], [50, 80]],
@@ -28,16 +31,44 @@ const KINDS: Record<Kind, [number, [number, number], [number, number]]> = {
   switchback: [0.05, [0, 0], [0, 0]],
 };
 
+/**
+ * Mountain tarmac (the Corsica and Sanremo kind): barely a straight, corner
+ * after corner in both directions, tighter bends and many more hairpins.
+ */
+const MOUNTAIN: KindTable = {
+  straight: [0.08, [0, 0.08], [55, 90]],
+  sweeper: [0.14, [0.2, 0.45], [55, 85]],
+  medium: [0.3, [0.5, 0.85], [40, 62]],
+  tight: [0.3, [0.85, 1.12], [36, 48]],
+  hairpin: [0.04, [1.25, 1.42], [29, 34]],
+  switchback: [0.14, [0, 0], [0, 0]],
+};
+
+interface Profile {
+  kinds: KindTable;
+  /** Switchback ladders allowed per 2.8 km. */
+  ladders: number;
+  /** How often the next bend turns the other way. */
+  alternate: number;
+  /** How strongly the road is pulled back to its general direction (0 = free walk). */
+  drift: number;
+}
+const PROFILES: Record<NonNullable<LayoutOptions['profile']>, Profile> = {
+  forest: { kinds: FOREST, ladders: 2, alternate: 0.65, drift: 0 },
+  mountain: { kinds: MOUNTAIN, ladders: 4, alternate: 0.75, drift: 0.8 },
+};
+
 const STEPS = 24; // spline samples per control segment
 
-function pickKind(rng: Rng, prev: Kind, total: number, switchbacks: number): Kind {
+function pickKind(rng: Rng, prev: Kind, total: number, switchbacks: number, pr: Profile, length: number): Kind {
+  const ladders = Math.max(1, Math.round((pr.ladders * length) / 2800));
   for (;;) {
     let r = rng.next();
-    for (const k of Object.keys(KINDS) as Kind[]) {
-      r -= KINDS[k][0];
+    for (const k of Object.keys(pr.kinds) as Kind[]) {
+      r -= pr.kinds[k][0];
       if (r > 0) continue;
       if ((k === 'hairpin' || k === 'switchback') && (prev === 'hairpin' || prev === 'switchback')) break;
-      if (k === 'switchback' && (total < 400 || switchbacks >= 2)) break;
+      if (k === 'switchback' && (total < 400 || switchbacks >= ladders)) break;
       return k;
     }
   }
@@ -72,6 +103,7 @@ interface Group {
 
 /** Random walk of control points that never comes back near itself. */
 function controlPoints(rng: Rng, opt: LayoutOptions): { pts: P2[]; groups: Group[] } | null {
+  const pr = PROFILES[opt.profile ?? 'forest'];
   const pts: P2[] = [
     { x: 0, z: -80 },
     { x: 0, z: 0 },
@@ -81,10 +113,18 @@ function controlPoints(rng: Rng, opt: LayoutOptions): { pts: P2[]; groups: Group
   let total = 80;
   let prev: Kind = 'straight';
   let turnBias = rng.sign();
+  let course = 0;
   while (total < opt.length) {
-    const kind = pickKind(rng, prev, total, groups.length);
+    const kind = pickKind(rng, prev, total, groups.length, pr, opt.length);
     // Alternate directions more often than not, like a real road following terrain.
-    if (rng.next() < 0.65) turnBias = -turnBias;
+    if (rng.next() < pr.alternate) turnBias = -turnBias;
+    if (pr.drift) {
+      // A mountain road twists constantly but still gets somewhere: steer the
+      // general direction back toward a slowly wandering course.
+      course = Math.max(-0.9, Math.min(0.9, course + rng.range(-0.25, 0.25)));
+      const off = course - heading;
+      if (Math.abs(off) > 0.3 && rng.next() < pr.drift) turnBias = Math.sign(off);
+    }
     let ok = false;
     for (let attempt = 0; attempt < 10 && !ok; attempt++) {
       const dir = attempt % 2 === 0 ? turnBias : -turnBias;
@@ -95,7 +135,7 @@ function controlPoints(rng: Rng, opt: LayoutOptions): { pts: P2[]; groups: Group
         trial = sb.pts;
         h = sb.heading;
       } else {
-        const [, dh, st] = KINDS[kind];
+        const [, dh, st] = pr.kinds[kind];
         let last = pts[pts.length - 1];
         for (let k = 0; k < (kind === 'hairpin' ? 2 : 1); k++) {
           h += dir * rng.range(dh[0], dh[1]);

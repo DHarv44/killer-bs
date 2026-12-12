@@ -1,9 +1,9 @@
 import { placeJumps, shapeRoad, stageAbrasion, type Jump } from './features';
 import { DEFAULT_LAYOUT, generateCenterline, type Feature } from './generator';
-import { scatterRocks, scatterTrees, StageObstacles, type Rock, type Tree } from './scatter';
+import { placeWalls, scatterRocks, scatterTrees, StageObstacles, type Rock, type Tree, type WallPiece } from './scatter';
 import { CachedGround } from './heightCache';
 import { computeRacingLine, type RacingLine } from './racingLine';
-import { fitRoadHeights, StageGround } from './terrain';
+import { fitRoadHeights, Landscape, StageGround } from './terrain';
 import { Track } from './track';
 import { placeCrowd, type Spectator } from './crowd';
 import { toSpec, type StageSpec, type StageSurface } from './spec';
@@ -24,6 +24,8 @@ export interface Stage {
   terrain: StageGround;
   trees: Tree[];
   rocks: Rock[];
+  /** Stone parapets (mountain stages). */
+  walls: WallPiece[];
   obstacles: StageObstacles;
   features: Feature[];
   jumps: Jump[];
@@ -37,17 +39,21 @@ export interface Stage {
 export function buildStage(input: number | StageSpec): Stage {
   const spec = toSpec(input);
   const seed = spec.seed;
-  const layout = { ...DEFAULT_LAYOUT, length: spec.length };
+  const mountain = spec.surface === 'tarmac';
+  // Mountain roads fold back on themselves a lot: allow road sections a little closer.
+  const layout = mountain ? { ...DEFAULT_LAYOUT, length: spec.length, profile: 'mountain' as const, clearance: 28 } : { ...DEFAULT_LAYOUT, length: spec.length };
   const { points, seedUsed, features } = generateCenterline(seed, layout);
   const track = new Track(points, layout.spacing, ROAD_HALF_WIDTH);
   const finishS = track.length - FINISH_MARGIN;
   shapeRoad(track, features, seedUsed, spec);
   track.abrasion = stageAbrasion(seedUsed) * spec.abrasion;
-  fitRoadHeights(track, seedUsed);
+  const land = new Landscape(seedUsed, spec.surface, track);
+  fitRoadHeights(track, land, mountain ? 0.12 : 0.11);
   const jumps = placeJumps(track, features, seedUsed, START_S, finishS, spec.jumps);
-  const terrain = new StageGround(track, seedUsed, spec.surface);
-  const trees = scatterTrees(track, seedUsed, (x, z) => terrain.height(x, z));
+  const terrain = new StageGround(track, seedUsed, spec.surface, land);
+  const trees = scatterTrees(track, seedUsed, (x, z) => terrain.height(x, z), 75, mountain ? 0.35 : 1);
   const rocks = scatterRocks(track, seedUsed, (x, z) => terrain.height(x, z));
+  const walls = mountain ? placeWalls(track, seedUsed, (x, z) => terrain.natural(x, z), START_S - 20, track.length) : [];
   return {
     seed,
     spec,
@@ -58,7 +64,8 @@ export function buildStage(input: number | StageSpec): Stage {
     terrain,
     trees,
     rocks,
-    obstacles: new StageObstacles(trees, rocks),
+    walls,
+    obstacles: new StageObstacles(trees, rocks, walls),
     features,
     jumps,
     crowd: placeCrowd(track, features, jumps, seedUsed, spec.crowd, START_S, finishS),

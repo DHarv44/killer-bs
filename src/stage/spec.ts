@@ -22,8 +22,11 @@ export interface StageSpec {
   crowd: number;
 }
 
-export function quickSpec(seed: number): StageSpec {
-  return { seed, surface: 'gravel', length: 2800, rough: 1, abrasion: 1, jumps: 1, width: 0, crowd: 0.6 };
+/** A stand-alone stage with the usual character of its surface. */
+export function quickSpec(seed: number, surface: StageSurface = 'gravel'): StageSpec {
+  if (surface === 'tarmac') return { seed, surface, length: 2800, rough: 0.2, abrasion: 1.1, jumps: 0.2, width: 0.1, crowd: 0.8 };
+  if (surface === 'snow') return { seed, surface, length: 2800, rough: 0.6, abrasion: 0.6, jumps: 1, width: 0.4, crowd: 0.6 };
+  return { seed, surface, length: 2800, rough: 1, abrasion: 1, jumps: 1, width: 0, crowd: 0.6 };
 }
 
 /** Accept an old-style bare seed anywhere a spec is wanted. */

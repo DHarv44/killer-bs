@@ -125,7 +125,10 @@ export class Director {
     const slip = Math.acos(Math.max(-1, Math.min(1, (_fwd.x * _v.x + _fwd.z * _v.z) / (Math.hypot(_fwd.x, _fwd.z) * v))));
     // Thinner during a replay, so the moment is not lost in the cloud.
     const replay = this.incidents?.inScene ? 0.35 : 1;
-    const rate = (v * 2.2 + slip * 180) * replay * Math.min(1, this.pb.speed <= 4 ? 1 : 4 / this.pb.speed);
+    // Loose surfaces throw up dust at any speed; tarmac only smokes when the tires slide.
+    const tarmac = this.stage.surface === 'tarmac';
+    const base = tarmac ? Math.max(0, slip - 0.1) * 240 : v * 2.2 + slip * 180;
+    const rate = base * replay * Math.min(1, this.pb.speed <= 4 ? 1 : 4 / this.pb.speed);
     const debt = (this.dustDebt.get(id) ?? 0) + rate * dt;
     const n = Math.floor(debt);
     this.dustDebt.set(id, debt - n);
@@ -133,7 +136,7 @@ export class Director {
     _at.copy(pos).addScaledVector(_fwd, -1.9);
     _at.y -= 0.35;
     _v.set(-_v.x / v, 0, -_v.z / v);
-    this.dust.emit(_at, _v, speed, Math.min(n, 24), 1 + Math.min(1, slip * 2));
+    this.dust.emit(_at, _v, speed, Math.min(n, 24), tarmac ? 0.7 + Math.min(0.8, slip * 2) : 1 + Math.min(1, slip * 2));
   }
 
   /** A car still waiting: park the camera behind the start line. */

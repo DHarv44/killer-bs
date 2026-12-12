@@ -13,7 +13,8 @@ import { CrowdSim, type Incident } from './crowdSim';
 export const FRAME = 9;
 export const FRAME_HZ = 20;
 const TICKS_PER_FRAME = Math.round(1 / (PHYSICS_DT * FRAME_HZ));
-const MAX_TIME = 8 * 60; // s: maximum time allowed on a stage
+// Maximum time allowed on a stage: 8 minutes, or 160 s/km on long twisty ones.
+const maxTimeFor = (km: number) => Math.max(8 * 60, Math.ceil(km * 160));
 const RESET_PENALTY = 15; // s: getting pushed back onto the road
 const CRASH_IMPULSE = 19000; // N·s: hits harder than this retire the car (about a 60 km/h stop)
 
@@ -77,6 +78,7 @@ export function runStage(
   const start = poseAt(stage, stage.startS - 8);
   car.reset(start.x, start.y + 0.55, start.z, start.yaw);
 
+  const MAX_TIME = maxTimeFor((stage.finishS - stage.startS) / 1000);
   const maxFrames = MAX_TIME * FRAME_HZ + 2;
   const frames = new Float32Array(maxFrames * FRAME);
   const progress = new Float32Array(maxFrames);

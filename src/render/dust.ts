@@ -35,13 +35,13 @@ export class Dust {
   private instAttr: InstancedBufferAttribute;
   private lookAttr: InstancedBufferAttribute;
 
-  /** How much the surface throws up (tarmac barely, gravel and snow a lot). */
+  /** How much the surface throws up (tarmac only tire smoke, gravel and snow a lot). */
   amount = 1;
   private mat: ShaderMaterial;
 
   /** Dust for gravel, spray for snow, a faint haze of tire smoke on tarmac. */
   setSurface(surface: 'gravel' | 'tarmac' | 'snow'): void {
-    const [c, s, a] = surface === 'snow' ? [0xffffff, 0xc8d3dd, 1] : surface === 'tarmac' ? [0xe9e9e6, 0xaaaaa6, 0.12] : [0xf3ead6, 0xb9a888, 1];
+    const [c, s, a] = surface === 'snow' ? [0xffffff, 0xc8d3dd, 1] : surface === 'tarmac' ? [0xf2f2ef, 0xb4b4b0, 0.3] : [0xf3ead6, 0xb9a888, 1];
     (this.mat.uniforms.color.value as Color).set(c);
     (this.mat.uniforms.shade.value as Color).set(s);
     this.amount = a;
