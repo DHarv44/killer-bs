@@ -2,10 +2,10 @@ import { clamp } from '../core/math';
 import { hash2, Rng } from '../core/rng';
 import type { CarClass } from '../sim/entries';
 import type { StageSpec } from '../stage/spec';
-import { newCar } from './carPerf';
+import { CLASS_COST, newCar } from './carPerf';
 import { DIFFICULTIES, MAKERS, PRESET_ROUNDS, PRESETS, RALLIES, SPONSOR_NAMES } from './data';
 import { makePerson } from './people';
-import type { Career, CareerSettings, Car, Round, Sponsor, Team } from './types';
+import { PARTS, type Career, type CareerSettings, type Car, type Person, type Round, type Sponsor, type Team } from './types';
 
 export const FIRST_YEAR = 1982;
 export const LAST_YEAR = 1986;
@@ -45,7 +45,7 @@ function staffRival(c: Career, rng: Rng, t: Team, cars: number, level: number): 
 
 /** Build the world: rival works teams, a pool of privateers and production-class entrants, the market. */
 /** How the player gets a car: a works deal with a manufacturer, or buying one. */
-export type CarDeal = { kind: 'works'; maker: string } | { kind: 'buy'; offer: CarOffer };
+export type CarDeal = { kind: 'works'; maker: string } | { kind: 'buy'; offer: CarOffer } | { kind: 'takeover'; teamId: number; rebrand: boolean };
 
 export interface CarOffer {
   maker: string;
@@ -75,7 +75,12 @@ export function carOffers(s: CareerSettings, seed: number): CarOffer[] {
   ];
 }
 
-export function createCareer(settings: CareerSettings, deal: CarDeal, seed = Math.floor(Math.random() * 1e9)): Career {
+/**
+ * The world without the player: rival works teams, then privateers and
+ * production-class entrants. Deterministic for a seed and settings, so the
+ * teams offered for a takeover are the ones the career is built with.
+ */
+function buildWorld(settings: CareerSettings, seed: number, worksMaker: string | null): { c: Career; rng: Rng } {
   const rng = new Rng(seed);
   const c: Career = {
     version: 1,
@@ -105,7 +110,7 @@ export function createCareer(settings: CareerSettings, deal: CarDeal, seed = Mat
   };
   const preset = presetOf(settings);
   // Rival works teams, strongest first. One works team per manufacturer.
-  const makers = MAKERS.filter((m) => deal.kind !== 'works' || m.name !== deal.maker);
+  const makers = MAKERS.filter((m) => m.name !== worksMaker);
   for (let i = 0; i < preset.rivals; i++) {
     const m = makers[i % makers.length];
     const strength = clamp(0.95 - i * 0.1 + rng.range(-0.08, 0.08), 0.2, 1);
@@ -132,11 +137,90 @@ export function createCareer(settings: CareerSettings, deal: CarDeal, seed = Mat
       car.year = c.year - rng.int(0, 2);
     }
   }
-  addPlayer(c, rng, deal);
+  return { c, rng };
+}
+
+export function createCareer(settings: CareerSettings, deal: CarDeal, seed = Math.floor(Math.random() * 1e9)): Career {
+  const { c, rng } = buildWorld(settings, seed, deal.kind === 'works' ? deal.maker : null);
+  let fame = settings.difficulty === 'works' ? 55 : settings.difficulty === 'privateer' ? 22 : 8;
+  if (deal.kind === 'takeover') fame = takeOver(c, deal);
+  else addPlayer(c, rng, deal);
   fillMarket(c, rng);
   c.calendar = buildCalendar(c);
-  c.offers = makeOffers(c, rng, settings.difficulty === 'works' ? 55 : settings.difficulty === 'privateer' ? 22 : 8, 8);
+  c.offers = makeOffers(c, rng, fame, 8);
   return c;
+}
+
+// ---------- takeover: buying a team that already races ----------
+
+export interface TeamForSale {
+  team: Team;
+  cars: Car[];
+  /** Asking price, $k. */
+  price: number;
+  /** Salaries of everyone under contract, $k a season. */
+  payroll: number;
+  /** Best driver on the books. */
+  star: Person | null;
+  /** Reputation: what sponsors will offer the new owner, 0–100. */
+  fame: number;
+}
+
+const CAR_VALUE: Record<CarClass, number> = { B: 160, A: 60, N: 25 };
+
+function saleOf(c: Career, t: Team): TeamForSale {
+  const cars = t.crews.map((cr) => c.cars.find((x) => x.id === cr.car)!);
+  const ids = [...t.crews.flatMap((cr) => [cr.driver, cr.codriver]), t.engineer, t.mechanic, t.aide];
+  const people = ids.map((id) => c.people.find((p) => p.id === id)).filter((p): p is Person => !!p);
+  const payroll = people.reduce((a, p) => a + p.salary, 0);
+  const carValue = cars.reduce((a, car) => {
+    const dev = PARTS.reduce((s, p) => s + car.dev[p], 0) / PARTS.length;
+    const wear = PARTS.reduce((s, p) => s + car.wear[p], 0) / PARTS.length;
+    return a + CAR_VALUE[car.cls] * (0.6 + 0.4 * wear) + dev * 20 * CLASS_COST[car.cls];
+  }, 0);
+  // The contracts come with the team: a third of a season's wages in goodwill. Works know-how costs extra.
+  const goodwill = payroll * 0.3 + (t.works ? 300 + t.strength * 500 : t.strength * 120);
+  const star = people.filter((p) => p.role === 'driver').sort((a, b) => b.rating - a.rating)[0] ?? null;
+  return { team: t, cars, price: Math.round((carValue + goodwill) / 10) * 10, payroll, star, fame: teamFame(t) };
+}
+
+const teamFame = (t: Team) => Math.round(t.works ? 30 + t.strength * 40 : 8 + t.strength * 30);
+
+/** Every team in the world the player could buy, works teams first. */
+export function teamsForSale(settings: CareerSettings, seed: number): TeamForSale[] {
+  const { c } = buildWorld(settings, seed, null);
+  const order: Record<CarClass, number> = { B: 0, A: 1, N: 2 };
+  return c.teams
+    .map((t) => saleOf(c, t))
+    .sort((a, b) => Number(b.team.works) - Number(a.team.works) || order[a.team.cls] - order[b.team.cls] || b.price - a.price);
+}
+
+/** The player buys a team: its cars, people and contracts. A works team loses its factory backing. */
+function takeOver(c: Career, deal: { teamId: number; rebrand: boolean }): number {
+  const idx = c.teams.findIndex((t) => t.id === deal.teamId);
+  if (idx < 0) throw new Error('No such team for sale.');
+  const t = c.teams[idx];
+  const sale = saleOf(c, t);
+  const s = c.settings;
+  const old = t.name;
+  t.player = true;
+  t.works = false;
+  if (deal.rebrand) {
+    t.name = s.team;
+    t.nat = s.country;
+    t.livery = { ...s.colors };
+    for (const car of sale.cars) car.livery = { ...s.colors };
+  } else {
+    s.team = t.name;
+    s.country = t.nat;
+    s.colors = { ...t.livery };
+  }
+  s.cars = t.crews.length;
+  c.teams.splice(idx, 1);
+  c.teams.unshift(t);
+  c.money -= sale.price;
+  c.news.unshift({ year: c.year, round: 0, text: deal.rebrand ? `${old} bought and renamed ${t.name}.` : `${old} under new ownership.`, tone: 'good' });
+  return sale.fame;
 }
 
 /** A manufacturer's season budget for its works team: patient boards spend more. */
@@ -145,7 +229,7 @@ export function worksBudget(maker: string): number {
   return Math.round(2400 + 300 * (m.patience - 2));
 }
 
-function addPlayer(c: Career, rng: Rng, deal: CarDeal): void {
+function addPlayer(c: Career, rng: Rng, deal: Exclude<CarDeal, { kind: 'takeover' }>): void {
   const s = c.settings;
   const maker = deal.kind === 'works' ? deal.maker : deal.offer.maker;
   const cls: CarClass = deal.kind === 'works' ? 'B' : deal.offer.cls;

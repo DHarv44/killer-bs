@@ -2,7 +2,7 @@ import type { Archetype, CarClass, DriverStats } from '../sim/entries';
 import type { Setup } from '../sim/setup';
 import type { StageSpec, StageSurface } from '../stage/spec';
 
-export type Difficulty = 'garage' | 'privateer' | 'works';
+export type Difficulty = 'garage' | 'privateer' | 'works' | 'takeover';
 export type SeasonPreset = 'arcade' | 'short' | 'standard' | 'realistic' | 'custom';
 export type Role = 'driver' | 'codriver' | 'engineer' | 'mechanic' | 'aide';
 export const PARTS = ['engine', 'drivetrain', 'suspension', 'chassis', 'reliability', 'safety'] as const;

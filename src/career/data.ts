@@ -88,4 +88,5 @@ export const DIFFICULTIES = {
   garage: { label: 'Garage', money: 150, crew: 3, blurb: 'No sponsors, a used Group N car, a small crew. Earn your way up to Group B.' },
   privateer: { label: 'Privateer', money: 520, crew: 6, blurb: 'One small sponsor and a customer Group B car. You cannot afford every round.' },
   works: { label: 'Works', money: 0, crew: 12, blurb: 'A factory budget and a new car, and a board that expects results.' },
+  takeover: { label: 'Takeover', money: 2000, crew: 6, blurb: 'Buy a team that already races: its cars, drivers, staff and contracts. You pay what it is worth.' },
 } as const;

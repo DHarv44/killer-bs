@@ -1,7 +1,8 @@
-import { carOffers, createCareer, FIRST_YEAR, LAST_YEAR, worksBudget, type CarDeal, type CarOffer } from '../career/create';
+import { carOffers, createCareer, FIRST_YEAR, LAST_YEAR, teamsForSale, worksBudget, type CarDeal, type CarOffer, type TeamForSale } from '../career/create';
 import { makerOf } from '../career/carPerf';
 import { DIFFICULTIES, MAKERS, NAT_NAMES, PRESET_ROUNDS, PRESETS, RALLIES } from '../career/data';
 import type { Career, CareerSettings, Difficulty, SeasonPreset } from '../career/types';
+import type { CarClass } from '../sim/entries';
 import type { GarageCar } from '../render/garageScene';
 import { btn, esc, hex, money, type UiRoot } from './dom';
 import { makerStats, pctOf, statRow } from './hqGarage';
@@ -38,7 +39,10 @@ const START_FACTS: Record<Difficulty, { car: string; sponsors: string; feel: str
   garage: { car: 'A used Group N production car', sponsors: 'None yet', feel: 'The long road' },
   privateer: { car: 'A customer Group B, or a new Group A', sponsors: 'One small sponsor', feel: 'Balanced' },
   works: { car: 'New works Group B cars', sponsors: 'The factory pays', feel: 'High pressure' },
+  takeover: { car: 'Whatever the team runs', sponsors: 'Offers match its name', feel: 'Buy in' },
 };
+
+type SaleFilter = 'works' | CarClass;
 
 const ERA: Record<number, string> = {
   1982: 'Group B arrives. Four-wheel drive is new and unproven.',
@@ -74,6 +78,12 @@ export class NewCareerFlow {
   /** Chosen offer index (buy) or maker name (works). */
   private pick: number | string | null = null;
   private seed = Math.floor(Math.random() * 1e9);
+  /** Takeover: keep the team's name and colors, or put yours on it. */
+  private rebrand = true;
+  private saleFilter: SaleFilter = 'works';
+  /** The world the takeover pick was made in: a changed world voids the pick. */
+  private pickWorld = '';
+  private saleCache: { key: string; list: TeamForSale[] } | null = null;
 
   constructor(
     private ui: UiRoot,
@@ -87,6 +97,27 @@ export class NewCareerFlow {
 
   private get stepId(): Step {
     return STEPS[this.step][0];
+  }
+
+  private label(i: number): string {
+    return STEPS[i][0] === 'car' && this.s.difficulty === 'takeover' ? 'Buy' : STEPS[i][1];
+  }
+
+  /** Everything the generated world depends on. */
+  private worldKey(): string {
+    const s = this.s;
+    return `${this.seed}|${s.startYear}|${s.preset}|${s.cars}`;
+  }
+
+  private sales(): TeamForSale[] {
+    const key = this.worldKey();
+    if (this.saleCache?.key !== key) this.saleCache = { key, list: teamsForSale({ ...this.s, colors: { ...this.s.colors } }, this.seed) };
+    return this.saleCache.list;
+  }
+
+  private sale(): TeamForSale | null {
+    if (this.s.difficulty !== 'takeover' || typeof this.pick !== 'number' || this.pickWorld !== this.worldKey()) return null;
+    return this.sales().find((x) => x.team.id === this.pick) ?? null;
   }
 
   private syncName(): void {
@@ -151,6 +182,13 @@ export class NewCareerFlow {
         break;
       case 'pick':
         this.pick = s.difficulty === 'works' ? (d.v ?? null) : Number(d.v);
+        this.pickWorld = this.worldKey();
+        break;
+      case 'sale-filter':
+        this.saleFilter = d.v as SaleFilter;
+        break;
+      case 'rebrand':
+        this.rebrand = !this.rebrand;
         break;
       case 'goto':
         if (Number(d.v) <= this.reached) this.step = Number(d.v);
@@ -178,8 +216,10 @@ export class NewCareerFlow {
   private blocker(): string | null {
     if (this.stepId === 'car' || this.stepId === 'sign') {
       const deal = this.deal();
-      if (!deal) return this.s.difficulty === 'works' ? 'Choose a manufacturer.' : 'Choose a car.';
+      if (!deal) return this.s.difficulty === 'works' ? 'Choose a manufacturer.' : this.s.difficulty === 'takeover' ? 'Choose a team to buy.' : 'Choose a car.';
       if (deal.kind === 'buy' && deal.offer.price * this.s.cars > this.startMoney()) return `Short by ${money(deal.offer.price * this.s.cars - this.startMoney())}.`;
+      const sale = this.sale();
+      if (deal.kind === 'takeover' && sale && sale.price > this.startMoney()) return `Short by ${money(sale.price - this.startMoney())}.`;
     }
     return null;
   }
@@ -196,6 +236,10 @@ export class NewCareerFlow {
   private deal(): CarDeal | null {
     if (this.pick === null) return null;
     if (this.s.difficulty === 'works') return typeof this.pick === 'string' ? { kind: 'works', maker: this.pick } : null;
+    if (this.s.difficulty === 'takeover') {
+      const sale = this.sale();
+      return sale ? { kind: 'takeover', teamId: sale.team.id, rebrand: this.rebrand } : null;
+    }
     const offer = typeof this.pick === 'number' ? this.offers()[this.pick] : undefined;
     return offer ? { kind: 'buy', offer } : null;
   }
@@ -208,6 +252,12 @@ export class NewCareerFlow {
   private previewCar(): GarageCar {
     const deal = this.deal();
     const s = this.s;
+    if (s.difficulty === 'takeover') {
+      const sale = this.sale() ?? this.sales()[0];
+      const car = sale.cars[0];
+      return { archetype: car.archetype, cls: car.cls, livery: this.rebrand || !this.sale() ? { ...s.colors } : { ...sale.team.livery }, damage: 0 };
+    }
+    if (deal?.kind === 'takeover') throw new Error('unreachable');
     const maker = deal ? (deal.kind === 'works' ? deal.maker : deal.offer.maker) : s.difficulty === 'works' ? MAKERS[0].name : this.offers()[0].maker;
     const cls = deal?.kind === 'buy' ? deal.offer.cls : s.difficulty === 'garage' ? 'N' : 'B';
     return { archetype: makerOf(maker).archetype, cls, livery: { ...s.colors }, damage: 0 };
@@ -218,16 +268,17 @@ export class NewCareerFlow {
   private html(): string {
     const id = this.stepId;
     const body = id === 'team' ? this.teamStep() : id === 'start' ? this.startStep() : id === 'season' ? this.seasonStep() : id === 'car' ? this.carStep() : this.signStep();
-    const rail = `<ol class="rail">${STEPS.map(([, label], i) => {
+    const rail = `<ol class="rail">${STEPS.map((_, i) => {
+      const label = this.label(i);
       const cls = i === this.step ? 'cur' : i < this.step ? 'done' : i <= this.reached ? 'seen' : '';
       return `<li class="${cls}"><button data-act="goto" data-v="${i}" ${i > this.reached ? 'disabled' : ''} aria-current="${i === this.step ? 'step' : 'false'}"><i></i><span>${label}</span></button></li>`;
     }).join('')}</ol>`;
     const block = this.blocker();
     const last = this.step === STEPS.length - 1;
-    const nextLabel = last ? 'Sign the papers' : `Next: ${STEPS[this.step + 1][1]}`;
+    const nextLabel = last ? 'Sign the papers' : `Next: ${this.label(this.step + 1)}`;
     // The rail sits under the title bar, or inside it on short landscape screens (CSS picks one).
     return `<div class="page wizard"><header class="bar-top"><button class="icon-btn" data-act="prev" aria-label="Back">‹</button>
-        <div class="hq-title"><b>New career</b><span class="dim">Step ${this.step + 1} of ${STEPS.length} · ${STEPS[this.step][1]}</span></div>${rail.replace('class="rail"', 'class="rail in-bar"')}${this.budgetHtml()}</header>
+        <div class="hq-title"><b>New career</b><span class="dim">Step ${this.step + 1} of ${STEPS.length} · ${this.label(this.step)}</span></div>${rail.replace('class="rail"', 'class="rail in-bar"')}${this.budgetHtml()}</header>
       ${rail}
       <div class="scroll"><div class="form">${body}</div></div>
       <footer class="bar-bottom">${block && this.stepId === 'car' ? `<p class="hint-line bad">${esc(block)}</p>` : ''}${btn(this.step === 0 ? 'Cancel' : 'Back', 'prev')}${btn(nextLabel, 'next', {}, 'primary', !!block)}</footer></div>`;
@@ -247,6 +298,11 @@ export class NewCareerFlow {
         value = `${money(Math.min(...all))}–${money(Math.max(...all))}`;
       }
       label = 'Factory budget';
+    } else if (deal?.kind === 'takeover') {
+      const left = this.startMoney() - (this.sale()?.price ?? 0);
+      label = `Left of ${money(this.startMoney())}`;
+      value = money(left);
+      bad = left < 0;
     } else if (deal?.kind === 'buy') {
       const left = this.startMoney() - deal.offer.price * s.cars;
       label = `Left of ${money(this.startMoney())}`;
@@ -283,11 +339,11 @@ export class NewCareerFlow {
         const f = START_FACTS[k];
         const sel = s.difficulty === k;
         const works = MAKERS.map((m) => worksBudget(m.name));
-        const budget = k === 'works' ? `${money(Math.min(...works))}–${money(Math.max(...works))} a season` : money(d.money);
+        const budget = k === 'works' ? `${money(Math.min(...works))}–${money(Math.max(...works))} a season` : k === 'takeover' ? `${money(d.money)} to buy with` : money(d.money);
         return `<button class="start-card${sel ? ' sel' : ''}" data-act="difficulty" data-v="${k}" aria-pressed="${sel}">
           <span class="sc-head"><b>${esc(d.label)}</b><em class="tag">${esc(f.feel)}</em></span>
           <span class="sc-blurb">${esc(d.blurb)}</span>
-          <span class="facts"><span><em>Budget</em>${budget}</span><span><em>Car</em>${esc(f.car)}</span><span><em>Mechanics</em>${d.crew}</span><span><em>Sponsors</em>${esc(f.sponsors)}</span></span></button>`;
+          <span class="facts"><span><em>Budget</em>${budget}</span><span><em>Car</em>${esc(f.car)}</span><span><em>Mechanics</em>${k === 'takeover' ? 'The team\'s own' : d.crew}</span><span><em>Sponsors</em>${esc(f.sponsors)}</span></span></button>`;
       })
       .join('');
     return `<section><h3>How you start</h3><p class="note">Where you begin decides your money, your car and who you answer to.</p><div class="start-cards">${cards}</div></section>`;
@@ -306,13 +362,14 @@ export class NewCareerFlow {
       .map((k) => `<button class="choice${s.preset === k ? ' sel' : ''}" data-act="preset" data-v="${k}" aria-pressed="${s.preset === k}"><b>${esc(PRESETS[k].label)}</b><span>${esc(PRESETS[k].blurb)}</span></button>`)
       .join('');
     const garage = s.difficulty === 'garage';
+    const takeover = s.difficulty === 'takeover';
     const carSeg = `<div class="seg">${[1, 2, 3].map((n) => btn(`${n} car${n > 1 ? 's' : ''}`, 'cars', { v: n }, n === s.cars ? 'sel' : '', garage && n > 1)).join('')}</div>`;
     return `<section><h3>Era</h3><div class="eras">${eras}</div><p class="era-note">${esc(ERA[s.startYear])} The career ends with the 1986 season, when Group B ended.</p></section>
       <section><h3>Season length</h3><div class="choices">${presets}</div>
         ${s.preset === 'custom' ? `<div class="steppers"><div class="stepper"><span>Rallies a season</span>${btn('−', 'rallies', { v: -1 })}<b>${s.rallies}</b>${btn('+', 'rallies', { v: 1 })}</div><div class="stepper"><span>Stages a rally</span>${btn('−', 'stages', { v: -1 })}<b>${s.stages}</b>${btn('+', 'stages', { v: 1 })}</div></div>` : ''}
         <div class="sum-strip">${this.seasonSummary()}</div></section>
-      <section><h3>Entries</h3><p class="note">${garage ? 'A garage start runs one car.' : 'More cars cost more, but give more chances to score.'} Field sizes follow the real entry lists of the era.</p>
-        ${carSeg}
+      <section><h3>Entries</h3><p class="note">${takeover ? 'You run the cars the team you buy already has.' : garage ? 'A garage start runs one car.' : 'More cars cost more, but give more chances to score.'} Field sizes follow the real entry lists of the era.</p>
+        ${takeover ? '' : carSeg}
         <button class="toggle" role="switch" aria-checked="${s.reserve}" data-act="reserve"><i></i><span>Keep a reserve driver on the payroll<small>Takes the seat when a driver is injured.</small></span></button></section>`;
   }
 
@@ -325,9 +382,38 @@ export class NewCareerFlow {
     return `<span><b>${rallies}</b>rallies a season</span><span><b>${stages}</b>stages a season</span><span><b>${seasons}</b>season${seasons === 1 ? '' : 's'}</span>`;
   }
 
+  private takeoverStep(): string {
+    const s = this.s;
+    const have = this.startMoney();
+    const all = this.sales();
+    const f = this.saleFilter;
+    const list = all.filter((x) => (f === 'works' ? x.team.works : !x.team.works && x.team.cls === f));
+    const count = (k: SaleFilter) => all.filter((x) => (k === 'works' ? x.team.works : !x.team.works && x.team.cls === k)).length;
+    const seg = `<div class="seg sale-seg">${(['works', 'B', 'A', 'N'] as SaleFilter[]).map((k) => btn(`${k === 'works' ? 'Works' : `Group ${k}`} <small>${count(k)}</small>`, 'sale-filter', { v: k }, k === f ? 'sel' : '')).join('')}</div>`;
+    const cards = list
+      .map((x) => {
+        const t = x.team;
+        const sel = this.pick === t.id && this.pickWorld === this.worldKey();
+        const left = have - x.price;
+        const cars = x.cars.length;
+        const dev = Math.round((x.cars.reduce((a, car) => a + Object.values(car.dev).reduce((p, q) => p + q, 0) / 6, 0) / cars) * 10) / 10;
+        return `<button class="pick${sel ? ' sel' : ''}${left < 0 ? ' short' : ''}" data-act="pick" data-v="${t.id}" aria-pressed="${sel}">
+          <span class="pick-head"><span class="chip-livery" style="--b:${hex(t.livery.body)};--s:${hex(t.livery.stripe)}"></span><b>${esc(t.name)}</b><span class="price">${money(x.price)}</span></span>
+          <span class="pick-blurb">${t.works ? `${esc(t.maker)}'s factory team. The factory pulls its money out when you buy.` : `A privateer from ${esc(NAT_NAMES[t.nat] ?? t.nat)}.`} ${cars} ${esc(t.maker)} Group ${t.cls} car${cars > 1 ? 's' : ''}.</span>
+          <span class="mini-stats">${statRow('Operation', `${Math.round(t.strength * 100)}%`, Math.round(t.strength * 100))}${statRow('Car level', `${dev}`, pctOf(dev, 0, 8))}${statRow('Reputation', `${x.fame}`, x.fame)}</span>
+          <span class="facts"><span><em>Lead driver</em>${x.star ? `${esc(x.star.name)} · ${x.star.rating}` : '—'}</span><span><em>Wage bill</em>${money(x.payroll)}/season</span></span>
+          <span class="pick-foot"><span>Price <b>${money(x.price)}</b></span><span class="${left < 0 ? 'bad' : 'dim'}">${left < 0 ? `Short by ${money(-left)}` : `Leaves ${money(left)}`}</span></span></button>`;
+      })
+      .join('');
+    return `<section><h3>Buy a team</h3><p class="note">Every team on the entry lists is for sale at a price. You get its cars, drivers, co-drivers and staff, contracts and wages included. You have ${money(have)}.</p>
+        <button class="toggle" role="switch" aria-checked="${this.rebrand}" data-act="rebrand"><i></i><span>Rebrand as ${esc(s.team)}<small>Your name and colors from step 1. Off: keep the team's own.</small></span></button>
+        ${seg}<div class="picks">${cards || '<p class="dim">None in this group.</p>'}</div></section>`;
+  }
+
   private carStep(): string {
     const s = this.s;
     const have = this.startMoney();
+    if (s.difficulty === 'takeover') return this.takeoverStep();
     if (s.difficulty === 'works') {
       const cards = MAKERS.map((m) => {
         const sel = this.pick === m.name;
@@ -362,7 +448,15 @@ export class NewCareerFlow {
     const rallies = s.preset === 'custom' ? s.rallies : PRESETS[s.preset].rallies;
     let carLine = '—';
     let moneyLine = money(this.startMoney());
-    if (deal?.kind === 'works') {
+    const sale = this.sale();
+    let name = s.team;
+    let livery = s.colors;
+    let nat = s.country;
+    if (deal?.kind === 'takeover' && sale) {
+      carLine = `${sale.team.name}: ${sale.cars.length} ${sale.team.maker} Group ${sale.team.cls}`;
+      moneyLine = `${money(this.startMoney() - sale.price)} after buying`;
+      if (!this.rebrand) ({ name, livery, nat } = { name: sale.team.name, livery: sale.team.livery, nat: sale.team.nat });
+    } else if (deal?.kind === 'works') {
       carLine = `${deal.maker} works Group B`;
       moneyLine = `${money(worksBudget(deal.maker))} factory budget`;
     } else if (deal?.kind === 'buy') {
@@ -372,14 +466,14 @@ export class NewCareerFlow {
     const row = (label: string, value: string, step: number) => `<div class="sg-row"><span>${label}</span><b>${value}</b>${btn('Edit', 'goto', { v: step }, 'link')}</div>`;
     return `<section><div class="entry-form">
         <p class="kicker">Entry form · ${s.startYear} season</p>
-        <div class="ef-team"><span class="chip-livery lg" style="--b:${hex(s.colors.body)};--s:${hex(s.colors.stripe)}"></span><div><h2>${esc(s.team)}</h2><p class="dim">${esc(NAT_NAMES[s.country] ?? s.country)}</p></div></div>
+        <div class="ef-team"><span class="chip-livery lg" style="--b:${hex(livery.body)};--s:${hex(livery.stripe)}"></span><div><h2>${esc(name)}</h2><p class="dim">${esc(NAT_NAMES[nat] ?? nat)}</p></div></div>
         ${row('Start', `${DIFFICULTIES[s.difficulty].label}`, 1)}
         ${row('Era', `${s.startYear}–${LAST_YEAR}`, 2)}
         ${row('Season', `${PRESETS[s.preset].label} · ${rallies} rallies`, 2)}
-        ${row('Entries', `${s.cars} car${s.cars > 1 ? 's' : ''}${s.reserve ? ' + reserve driver' : ''}`, 2)}
-        ${row('Cars', esc(carLine), 3)}
+        ${deal?.kind === 'takeover' ? '' : row('Entries', `${s.cars} car${s.cars > 1 ? 's' : ''}${s.reserve ? ' + reserve driver' : ''}`, 2)}
+        ${row(deal?.kind === 'takeover' ? 'Team' : 'Cars', esc(carLine), 3)}
         ${row('Money', moneyLine, 3)}
       </div>
-      <p class="note">Next: sign your drivers, co-drivers and staff at headquarters before the first rally.</p></section>`;
+      <p class="note">${deal?.kind === 'takeover' ? 'The team comes staffed. Check its people and cars at headquarters before the first rally.' : 'Next: sign your drivers, co-drivers and staff at headquarters before the first rally.'}</p></section>`;
   }
 }

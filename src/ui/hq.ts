@@ -5,7 +5,7 @@ import type { Career } from '../career/types';
 import { btn, esc, money, type UiRoot } from './dom';
 import { GARAGE_CHANGES_CARS, garageAct, garageTab, newGarageState, type GarageTabState } from './hqGarage';
 import { intelTab, moneyAct, moneyTab } from './hqMoney';
-import { crewProblems, teamAct, teamTab, type TeamTabState } from './hqTeam';
+import { crewProblems, newTeamState, TEAM_NAVIGATES, teamAct, teamTab, type TeamTabState } from './hqTeam';
 
 export type HqTab = 'rally' | 'team' | 'garage' | 'money' | 'intel' | 'table';
 const TABS: [HqTab, string][] = [
@@ -33,7 +33,7 @@ export interface HqHooks {
 /** Team headquarters: the hub between rallies. */
 export class Hq {
   tab: HqTab = 'rally';
-  private team: TeamTabState = { market: 'driver', seat: null };
+  private team: TeamTabState = newTeamState();
   private garage: GarageTabState = newGarageState();
   private table: 'drivers' | 'teams' | 'A' | 'N' = 'drivers';
 
@@ -76,7 +76,8 @@ export class Hq {
     if (this.tab === 'garage' && GARAGE_CHANGES_CARS.has(a)) this.hooks.refreshCars();
     this.hooks.save();
     // Switching car or sub-view starts at the top; everything else keeps the place.
-    this.show(!(this.tab === 'garage' && (a === 'view' || a === 'car')));
+    const top = (this.tab === 'garage' && (a === 'view' || a === 'car')) || (this.tab === 'team' && TEAM_NAVIGATES.has(a));
+    this.show(!top);
   }
 
   private rallyTab(): string {
@@ -90,8 +91,8 @@ export class Hq {
     const next = `<div class="rally-card"><p class="kicker">Round ${c.round + 1} · ${MONTHS[def.month - 1]} ${c.year}</p><h2>${esc(def.name)}</h2>
       <p class="dim">${esc(NAT_NAMES[def.nat] ?? def.nat)} · ${round.stages.length} stage${round.stages.length === 1 ? '' : 's'} · ${km.toFixed(0)} km of ${surfaces} · ${round.fieldSize} entries</p>
       <p>${esc(def.blurb)}</p>
-      ${problems.length ? `<p class="bad">${problems.map(esc).join(' ')} Sort it out on the Team tab.</p>` : ''}
-      <div class="actions">${btn('Go to the rally', 'go', {}, 'primary', problems.length > 0)}${me.works ? '' : btn('Skip this one', 'skip')}</div></div>`;
+      ${problems.length ? `<p class="bad">${problems.map(esc).join(' ')}</p>` : ''}
+      <div class="actions">${problems.length ? btn('Hire your crews', 'tab', { v: 'team' }, 'primary') : btn('Go to the rally', 'go', {}, 'primary')}${me.works ? '' : btn('Skip this one', 'skip')}</div></div>`;
     const cal = c.calendar
       .map((r, i) => {
         const d = RALLIES[r.def];

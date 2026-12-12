@@ -1,5 +1,6 @@
 import { clamp } from '../core/math';
 import { Rng } from '../core/rng';
+import { payroll } from './actions';
 import { CLASS_COST } from './carPerf';
 import { buildCalendar, carOf, fillMarket, LAST_YEAR, makeOffers, playerTeam } from './create';
 import { RALLIES } from './data';
@@ -72,9 +73,7 @@ export function finishRally(c: Career): RallyReport {
     if (car) car.damage = e.damage;
   }
   // Salaries and the crew, paid per round.
-  const staffIds = [...me.crews.flatMap((cr) => [cr.driver, cr.codriver]), me.engineer, me.mechanic, me.aide, me.reserve];
-  const salaries = staffIds.reduce<number>((a, id) => a + (personById(c, id)?.salary ?? 0), 0);
-  costs += Math.round((salaries + me.crew * 8) / c.calendar.length);
+  costs += Math.round(payroll(c, me).total / c.calendar.length);
   c.money += income - costs;
   lines.push(`Prize money and bonuses $${income}k; entry, freight, salaries and crew $${costs}k.`);
   c.news.unshift({ year: c.year, round: rs.round, text: `${def.name}: won by ${round.winner}.`, tone: winner?.player ? 'good' : 'info' });

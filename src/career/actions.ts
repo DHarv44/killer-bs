@@ -4,7 +4,7 @@ import type { CarClass } from '../sim/entries';
 import { carOf, playerTeam } from './create';
 import { devCost, evoCost, makerOf, newCarCost, rebuildCost, repairCost } from './carPerf';
 import { personById } from './people';
-import { PARTS, type Car, type Career, type Part, type Person } from './types';
+import { PARTS, type Car, type Career, type Part, type Person, type Team } from './types';
 
 /** Every action returns null on success or a reason it cannot be done. */
 export type Result = string | null;
@@ -18,6 +18,15 @@ const supplierDiscount = (c: Career) => Math.max(0, ...c.sponsors.map((s) => s.p
 export function signingCost(c: Career, p: Person): number {
   const rival = p.teamId !== null && p.teamId !== playerTeam(c).id;
   return Math.round(p.salary * (rival ? 1.2 : 0.25));
+}
+
+/** What the team pays a season: everyone signed, plus the mechanics on the payroll. */
+export const MECHANIC_WAGE = 8;
+export function payroll(c: Career, t: Team = playerTeam(c)): { people: number; crew: number; total: number } {
+  const ids = [...t.crews.flatMap((cr) => [cr.driver, cr.codriver]), t.engineer, t.mechanic, t.aide, t.reserve];
+  const people = ids.reduce<number>((a, id) => a + (personById(c, id)?.salary ?? 0), 0);
+  const crew = t.crew * MECHANIC_WAGE;
+  return { people, crew, total: people + crew };
 }
 
 export function slotRole(slot: Slot): Person['role'] {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { develop, devPrice, hire, rebuildWorn, servicePrice, wornParts } from '../src/career/actions';
-import { carOf, carOffers, createCareer, playerTeam } from '../src/career/create';
+import { carOf, carOffers, createCareer, playerTeam, teamsForSale } from '../src/career/create';
 import { simEntries, rivalSetups, startRally, stageFor } from '../src/career/rallyField';
 import { resolveStage, service } from '../src/career/rallyStage';
 import { classification, driverStandings, endSeason, finishRally } from '../src/career/season';
@@ -126,4 +126,30 @@ describe('career', () => {
     expect(wornParts(car)).toHaveLength(0);
     expect(rebuildWorn(c, car.id)).not.toBeNull();
   });
+
+  it('takes over a running team: the one on sale, staffed, at its price', () => {
+    const s = settings({ difficulty: 'takeover', cars: 2 });
+    const sale = teamsForSale(s, 21).find((x) => x.team.works)!;
+    const c = createCareer({ ...s, colors: { ...s.colors } }, { kind: 'takeover', teamId: sale.team.id, rebrand: true }, 21);
+    const me = playerTeam(c);
+    expect(me.id).toBe(sale.team.id);
+    expect(me.name).toBe('Test Racing');
+    expect(me.works).toBe(false);
+    expect(c.board).toBeNull();
+    expect(me.crews).toHaveLength(sale.cars.length);
+    expect(c.settings.cars).toBe(sale.cars.length);
+    expect(me.crews.every((cr) => cr.driver !== null && cr.codriver !== null)).toBe(true);
+    expect(c.money).toBe(2000 - sale.price);
+    expect(c.teams.filter((t) => t.player)).toHaveLength(1);
+    expect(carOf(c, me.crews[0].car)!.livery).toEqual(s.colors);
+
+    const keep = teamsForSale(s, 21).find((x) => !x.team.works)!;
+    const c2 = createCareer({ ...s, colors: { ...s.colors } }, { kind: 'takeover', teamId: keep.team.id, rebrand: false }, 21);
+    expect(playerTeam(c2).name).toBe(keep.team.name);
+    expect(c2.settings.team).toBe(keep.team.name);
+
+    // The bought team races like any other.
+    runRally(c);
+    expect(c.round).toBe(1);
+  }, 240000);
 });

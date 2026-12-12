@@ -1,4 +1,4 @@
-import { acceptSponsor, spy, SPY_ACTIONS, type SpyAction } from '../career/actions';
+import { acceptSponsor, payroll, spy, SPY_ACTIONS, type SpyAction } from '../career/actions';
 import { playerTeam } from '../career/create';
 import { personById } from '../career/people';
 import type { Career, Sponsor } from '../career/types';
@@ -20,14 +20,13 @@ const sponsorRow = (s: Sponsor, action = '') =>
 
 export function moneyTab(c: Career): string {
   const me = playerTeam(c);
-  const ids = [...me.crews.flatMap((cr) => [cr.driver, cr.codriver]), me.engineer, me.mechanic, me.aide, me.reserve];
-  const salaries = ids.reduce<number>((a, id) => a + (personById(c, id)?.salary ?? 0), 0);
+  const pay = payroll(c, me);
   const sponsorPay = c.sponsors.reduce((a, s) => a + s.pay, 0);
   return `<div class="tab-money">
     <section><h3>Budget</h3><div class="kv">
       <span>In the bank</span><b class="${c.money < 0 ? 'bad' : ''}">${money(c.money)}</b>
-      <span>Salaries this season</span><b>${money(salaries)}</b>
-      <span>Mechanics (${me.crew})</span><b>${money(me.crew * 8)}</b>
+      <span>Salaries this season</span><b>${money(pay.people)}</b>
+      <span>Mechanics (${me.crew})</span><b>${money(pay.crew)}</b>
       <span>Sponsors pay at season end</span><b>${money(sponsorPay)}</b>
       ${c.board ? `<span>Factory budget</span><b>${money(c.board.budget)} a season</b><span>Board target</span><b>Team top ${c.board.target} · patience ${'●'.repeat(Math.max(0, c.board.patience))}</b>` : ''}
     </div><p class="note">Each rally also costs entry fees, freight, tires and parts. Prize money goes to the top ten, and to the top three of Groups A and N.${c.board ? '' : ' Finish a season deep in debt and the team folds.'}</p></section>

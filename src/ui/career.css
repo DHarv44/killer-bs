@@ -106,6 +106,24 @@ body[data-view='hq'] .bar-top, body[data-view='create'] .bar-top { padding-left:
 .rbar i { display: block; height: 100%; background: var(--yellow); }
 .rnum { font-variant-numeric: tabular-nums; min-width: 2ch; }
 
+/* Team: roster summary, empty seats, the market for one seat */
+.team-sum { display: flex; gap: 6px; margin-bottom: 10px; }
+.team-sum > div { flex: 1; padding: 8px 10px; border-radius: 10px; background: rgba(244, 241, 232, 0.05); display: flex; flex-direction: column; font-size: 13px; }
+.team-sum b { font-size: 19px; font-variant-numeric: tabular-nums; }
+.team-sum small { font-size: 12px; font-weight: 400; color: var(--dim); margin-left: 2px; }
+.ui .hire-slot { width: 100%; height: auto; min-height: 64px; margin-bottom: 8px; padding: 10px 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; white-space: normal;
+  border: 2px dashed rgba(242, 194, 48, 0.6); background: rgba(242, 194, 48, 0.06); }
+.ui .hire-slot b { color: var(--yellow); font-size: 17px; }
+.ui .hire-slot span { font-weight: 400; font-size: 14px; color: var(--dim); }
+.mv-head { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+.mv-head h2 { margin: 0; font-size: 24px; line-height: 1.1; }
+.mv-head .kicker { margin: 0; }
+.market-view .seg { display: flex; margin: 4px 0 8px; }
+.market-view .seg button { flex: 1; padding: 0 8px; }
+.p-cost { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: 14px; color: var(--dim); }
+.p-cost b { color: var(--paper); }
+.p-act .need { align-self: center; }
+
 /* Money, intel */
 .kv { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; font-size: 16px; }
 .kv b { text-align: right; font-variant-numeric: tabular-nums; }
@@ -243,6 +261,11 @@ body[data-view='hq'] .bar-top, body[data-view='create'] .bar-top { padding-left:
 .sg-row:last-child { border-bottom: 0; }
 .sg-row > span { color: #5d5a52; font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; }
 .entry-form .link { color: #2a5db0; }
+
+.sale-seg { display: flex; margin: 10px 0; }
+.ui .sale-seg button { flex: 1; padding: 0 6px; }
+.sale-seg small { font-weight: 400; opacity: 0.7; margin-left: 3px; }
+.pick .facts { padding-top: 6px; }
 
 /* ---------- garage ---------- */
 .ui .seg.sub { display: flex; margin-bottom: 12px; }
