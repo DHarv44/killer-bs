@@ -216,7 +216,7 @@ export class AIDriver {
     if (late) brakeNeed = 0;
 
     // Hairpins: yank the handbrake at turn-in to swing the tail round.
-    const hairpin = kAhead > 1 / 22 && speed > 7 && speed < 24;
+    const hairpin = this.loose && kAhead > 1 / 22 && speed > 7 && speed < 24;
     if (hairpin && this.flickedFor !== sec && slip < wantSlip * 0.6 && Math.abs(this.steer) > 0.45) {
       this.flickedFor = sec;
       this.handbrakeUntil = this.clock + 0.25 + 0.15 * (s.nerve / 20);
@@ -268,6 +268,10 @@ export class AIDriver {
         // climbing, a lift just stalls the car.
         c.throttle = Math.min(c.throttle, Math.max(0.05, 1 - (outside - 0.5) * 0.5));
         if (outside > 1.2 && speed > 12) c.brake = Math.max(c.brake, Math.min(0.5, (outside - 1.2) * 0.4));
+      } else if (outside > 1 && hit.dist > hw - 1.2) {
+        // Crawling round a hairpin and pushing wide toward the edge: too much
+        // power just ploughs the front. Ease it to let the nose bite.
+        c.throttle = Math.min(c.throttle, 0.3);
       }
     }
     if (offLine > hw * 2) c.throttle = Math.min(c.throttle, 0.5);

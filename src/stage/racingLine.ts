@@ -18,7 +18,7 @@ const ITERATIONS = 80;
  * point toward the midpoint of its neighbors, clamped to the road. This gives
  * the classic wide entry, clipped apex, wide exit, and it opens up chicanes.
  */
-export function computeRacingLine(tr: Track): RacingLine {
+export function computeRacingLine(tr: Track, margin = MARGIN): RacingLine {
   const n = tr.n;
   const off = new Float32Array(n);
   const x = new Float32Array(n);
@@ -35,7 +35,7 @@ export function computeRacingLine(tr: Track): RacingLine {
       const mz = (z[i - REACH] + z[i + REACH]) * 0.5;
       // Move along the left vector toward the midpoint.
       const d = (mx - x[i]) * tr.tz[i] - (mz - z[i]) * tr.tx[i];
-      const lim = Math.max(0, tr.hw[i] - MARGIN);
+      const lim = Math.max(0, tr.hw[i] - margin);
       off[i] = Math.max(-lim, Math.min(lim, off[i] + d * 0.5));
       place(i);
     }
@@ -45,7 +45,7 @@ export function computeRacingLine(tr: Track): RacingLine {
   for (let pass = 0; pass < 6; pass++) {
     for (let i = 1; i < n - 1; i++) tmp[i] = (off[i - 1] + 2 * off[i] + off[i + 1]) / 4;
     for (let i = 1; i < n - 1; i++) {
-      const lim = Math.max(0, tr.hw[i] - MARGIN);
+      const lim = Math.max(0, tr.hw[i] - margin);
       off[i] = Math.max(-lim, Math.min(lim, tmp[i]));
     }
   }

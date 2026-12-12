@@ -69,7 +69,8 @@ export function buildStage(input: number | StageSpec): Stage {
     features,
     jumps,
     crowd: placeCrowd(track, features, jumps, seedUsed, spec.crowd, START_S, finishS),
-    line: computeRacingLine(track),
+    // Walls and drops a step off the road: mountain drivers leave more room at the edges.
+    line: computeRacingLine(track, mountain ? 1.5 : undefined),
     startS: START_S,
     finishS,
   };
