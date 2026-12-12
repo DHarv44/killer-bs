@@ -31,3 +31,17 @@ export function quickSpec(seed: number, surface: StageSurface = 'gravel'): Stage
 
 /** Accept an old-style bare seed anywhere a spec is wanted. */
 export const toSpec = (s: number | StageSpec): StageSpec => (typeof s === 'number' ? quickSpec(s) : s);
+
+/** A kind of stage for quick play: a surface with the character of a rally. */
+export interface Course {
+  id: string;
+  label: string;
+  /** Leave out to use the surface's usual character. */
+  character?: Pick<StageSpec, 'rough' | 'abrasion' | 'jumps' | 'width' | 'crowd'>;
+  surface: StageSurface;
+}
+
+export function courseSpec(course: Course, seed: number): StageSpec {
+  const base = quickSpec(seed, course.surface);
+  return course.character ? { ...base, ...course.character } : base;
+}

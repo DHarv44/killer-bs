@@ -6,7 +6,8 @@ import { enterFullscreen, isTouchDevice, storage } from '../platform/device';
 import type { CamMode } from '../render/cameras';
 import { generateField } from '../sim/entries';
 import { describeStage, teamSetup, type Setup } from '../sim/setup';
-import { quickSpec, type StageSurface } from '../stage/spec';
+import { courseSpec, type Course } from '../stage/spec';
+import { RALLIES } from '../career/data';
 import type { Stage } from '../stage/stage';
 import { WatchSession, type WatchDeps } from './watchSession';
 
@@ -20,6 +21,27 @@ export interface QuickDeps {
   title(): void;
 }
 
+const SURF_NAME = { gravel: 'gravel', tarmac: 'tarmac', snow: 'snow' } as const;
+
+/**
+ * Courses for a quick stage: the three plain surfaces, then every rally of
+ * the calendar on each of its surfaces, with that rally's roughness, jumps,
+ * road width and crowds.
+ */
+const COURSES: Course[] = [
+  { id: 'forest', label: 'Forest · gravel', surface: 'gravel' },
+  { id: 'mountain', label: 'Mountain · tarmac', surface: 'tarmac' },
+  { id: 'snow', label: 'Snow · snow', surface: 'snow' },
+  ...RALLIES.flatMap((r) =>
+    [...new Set(r.surfaces)].map((surface): Course => ({
+      id: `${r.id}-${surface}`,
+      label: `${r.name} · ${SURF_NAME[surface]}`,
+      surface,
+      character: { rough: r.rough, abrasion: r.abrasion, jumps: r.jumps, width: r.width, crowd: r.crowd },
+    })),
+  ),
+];
+
 /** A single stage, outside any career: pick a setup, watch a field of 12–48 cars. */
 export class QuickStage {
   private seed = Number(storage.get('rally.stageSeed')) || 1984;
@@ -28,7 +50,7 @@ export class QuickStage {
     tire: storage.get('rally.tire') === 'hard' ? 'hard' : 'soft',
     suspension: (['soft', 'medium', 'stiff'] as const).find((v) => v === storage.get('rally.susp')) ?? 'medium',
   };
-  private surface: StageSurface = (['gravel', 'tarmac', 'snow'] as const).find((v) => v === storage.get('rally.surface')) ?? 'gravel';
+  private course: Course = COURSES.find((c) => c.id === storage.get('rally.course')) ?? COURSES[0];
   private stage: Stage | null = null;
   private session: WatchSession | null = null;
 
@@ -38,9 +60,12 @@ export class QuickStage {
       storage.set('rally.field', v);
       this.info();
     });
-    segmented('seg-surface', 'surface', this.surface, (v) => {
-      this.surface = v as StageSurface;
-      storage.set('rally.surface', v);
+    const sel = document.getElementById('sel-course') as HTMLSelectElement;
+    sel.innerHTML = COURSES.map((c) => `<option value="${c.id}">${c.label}</option>`).join('');
+    sel.value = this.course.id;
+    sel.addEventListener('change', () => {
+      this.course = COURSES.find((c) => c.id === sel.value) ?? COURSES[0];
+      storage.set('rally.course', this.course.id);
       this.load(this.seed);
     });
     segmented('seg-tire', 'tire', this.setup.tire, (v) => {
@@ -88,9 +113,9 @@ export class QuickStage {
     this.q.setPhase('loading');
     requestAnimationFrame(() =>
       setTimeout(() => {
-        this.stage = this.q.view.load(quickSpec(seed, this.surface));
-        this.q.deps.world.setMood(this.surface);
-        this.q.deps.dust.setSurface(this.surface);
+        this.stage = this.q.view.load(courseSpec(this.course, seed));
+        this.q.deps.world.setMood(this.course.surface);
+        this.q.deps.dust.setSurface(this.course.surface);
         this.info();
         this.startLine();
         this.q.screens.show('setup');
@@ -103,8 +128,8 @@ export class QuickStage {
     const st = this.stage;
     if (!st) return;
     const s = this.q.screens;
-    const kind = { gravel: ['Forest stage', 'gravel'], tarmac: ['Mountain stage', 'tarmac'], snow: ['Snow stage', 'snow and ice'] }[this.surface];
-    s.setText('stage-name', `${kind[0]} ${this.seed}`);
+    const kind = { gravel: ['Forest stage', 'gravel'], tarmac: ['Mountain stage', 'tarmac'], snow: ['Snow stage', 'snow and ice'] }[this.course.surface];
+    s.setText('stage-name', `${this.course.character ? this.course.label.split(' · ')[0] : kind[0]} ${this.seed}`);
     s.setText('stage-meta', `${((st.finishS - st.startS) / 1000).toFixed(1)} km of ${kind[1]} · ${this.fieldSize} entries`);
     const ch = describeStage(st.track.rough, st.track.abrasion);
     const rough = ch.broken > 0.5 ? 'Rough, broken road' : ch.broken > 0.25 ? 'Patchy road, rough in places' : 'Smooth, fast road';

@@ -198,9 +198,17 @@ export class AIDriver {
     // waiting for the car to get there. Less load, less angle.
     const kTurn = line.k[Math.min(track.n - 1, hit.i + Math.round((6 + speed * 0.3) / track.spacing))];
     const demand = clamp((speed * speed * Math.abs(kTurn)) / (Math.max(0.3, mu) * G), 0, 1);
-    // On tarmac a Group B car is still driven sideways through the bends: past
-    // the tires' peak, a little slower, smoking, and that is the show.
-    const wantSlip = peakSlip * (this.loose ? 1.15 : 1.45) * Math.pow(demand, 0.7) * flair * this.sideways;
+    // Tarmac drift. The tires peak at a small slip angle, but a Group B car is
+    // still thrown sideways into the slower bends and held there on the power:
+    // the rear tires spin and lose side grip (friction circle), the tail swings
+    // out, the steering (which follows the front axle's travel) countersteers,
+    // and the throttle holds the angle. Tighter bends, more angle: up to about
+    // 15° at a hairpin, a few degrees in fast sweepers.
+    const radius = 1 / Math.max(1e-3, Math.abs(kTurn));
+    const tightness = clamp(Math.pow(70 / radius, 0.7), 0, 1);
+    const wantSlip = this.loose
+      ? peakSlip * (mu >= 0.8 ? 1.15 : 1.5) * Math.pow(demand, 0.7) * flair * this.sideways // snow: bigger angles
+      : 0.27 * tightness * Math.sqrt(demand) * flair * this.sideways;
 
     // Brake late and hard: nothing until the corner demands most of the stopping power.
     let brakeNeed = clamp((need / decel - 0.55) / 0.4, 0, 1);
@@ -215,13 +223,17 @@ export class AIDriver {
     const late = this.clock < this.lateUntil;
     if (late) brakeNeed = 0;
 
-    // Hairpins: yank the handbrake at turn-in to swing the tail round.
-    const hairpin = this.loose && kAhead > 1 / 22 && speed > 7 && speed < 24;
+    // Hairpins: yank the handbrake at turn-in to swing the tail round. On
+    // loose stuff a set pull; on tarmac only until the tail is coming round
+    // (a locked rear on grippy tarmac spins the car if held).
+    const hairpin = kAhead > 1 / 22 && speed > 7 && speed < (this.loose ? 24 : 18);
     if (hairpin && this.flickedFor !== sec && slip < wantSlip * 0.6 && Math.abs(this.steer) > 0.45) {
       this.flickedFor = sec;
-      this.handbrakeUntil = this.clock + 0.25 + 0.15 * (s.nerve / 20);
+      this.handbrakeUntil = this.clock + (this.loose ? 0.25 + 0.15 * (s.nerve / 20) : 0.3);
     }
+    if (!this.loose && slip > wantSlip * 0.6) this.handbrakeUntil = Math.min(this.handbrakeUntil, this.clock);
     c.handbrake = this.clock < this.handbrakeUntil ? 1 : 0;
+
 
     if (late) {
       // Missed the braking point: still on it, a beat too long.
@@ -243,7 +255,10 @@ export class AIDriver {
       const gravelLike = this.loose && mu >= 0.8;
       const floor = car.spec.frontDriveShare > 0.1 && gravelLike ? 0.45 : 0.2;
       let thr = speed < target - 0.5 ? 1 : 0.5;
-      if (wantSlip > 0.05) thr = clamp(0.95 - over * 2.5 * care, floor, 1);
+      // Throttle holds the angle: short of it, more power (the rear spins up
+      // and steps out); past it, less (the rear bites). Tarmac tires fall off
+      // sharply past their peak, so the foot works harder there.
+      if (wantSlip > 0.05) thr = clamp(0.95 - over * (this.loose ? 2.5 : 4) * care, floor, 1);
       // Far too sideways: ease off and catch it. (Crawling round a hairpin the
       // angle is geometry, not a slide: lifting there only bogs the car down.)
       if (over > (gravelLike ? 0.45 : 0.3) && (gravelLike || speed > 12)) thr = Math.min(thr, gravelLike ? floor : 0.1);
@@ -282,7 +297,7 @@ export class AIDriver {
     const dt8 = car.drivetrain;
     const fullDrive = Math.abs((dt8.torqueAt(dt8.rpm) * dt8.ratio() * car.spec.finalDrive * car.spec.driveEfficiency) / car.spec.wheelRadius);
     // Wanting more angle, the driver deliberately overdrives the rear: power oversteer.
-    const provoke = this.loose && mu >= 0.8 && wantSlip > 0.08 && slip < wantSlip * 0.8;
+    const provoke = (this.loose ? mu >= 0.8 : true) && wantSlip > 0.08 && slip < wantSlip * 0.8;
     if (fullDrive > 1 && !late && !provoke) {
       const driven = car.spec.frontDriveShare > 0.1 ? 1 : 0.55; // rear-drive puts it down through half the tires
       const canUse = mu * car.spec.mass * G * driven * tractionLeft * (1.05 + 0.15 * (s.nerve / 20));

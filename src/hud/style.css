@@ -162,6 +162,10 @@ h1 { margin: 0; font-size: clamp(28px, 6vh, 46px); line-height: 1.05; font-weigh
 .seg { display: flex; border-radius: 10px; overflow: hidden; border: 2px solid rgba(244, 241, 232, 0.3); background: var(--plate); flex: none; }
 .seg button { height: 44px; border: 0; border-radius: 0; padding: 0 14px; font-size: 16px; background: transparent; }
 .seg button.sel { background: var(--paper); color: var(--ink); }
+select.course {
+  height: 44px; min-width: 0; width: min(300px, 100%); flex: 0 0 auto; border-radius: 10px; border: 2px solid rgba(244, 241, 232, 0.3);
+  background: var(--plate); color: var(--paper); font: 700 16px var(--cond); padding: 0 10px;
+}
 .bar { height: 6px; background: rgba(244, 241, 232, 0.15); border-radius: 3px; overflow: hidden; }
 .bar i { display: block; height: 100%; width: 40%; background: var(--yellow); animation: slide 1s ease-in-out infinite alternate; }
 @keyframes slide { from { transform: translateX(-10%); } to { transform: translateX(160%); } }
@@ -185,6 +189,7 @@ h1 { margin: 0; font-size: clamp(28px, 6vh, 46px); line-height: 1.05; font-weigh
   .split { grid-template-columns: minmax(0, 1fr); }
   .setting { flex-direction: column; align-items: stretch; gap: 4px; margin-top: 12px; }
   .seg button { flex: 1; }
+  select.course { width: 100%; }
   .actions button { flex: 1 1 auto; }
   .actions.col { flex-direction: column; }
   .results .wide { display: none; }

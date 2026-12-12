@@ -133,7 +133,11 @@ export class Vehicle {
       // full input aims the wheels just past peak grip relative to where the
       // front is going. Full input is always full cornering (no plowing on
       // over-lock), and a slide gets countersteer while the player still steers.
-      const relative = travel * s.caster + steer * this.wheels[0].surface.peakSlip * s.steerSlipGain;
+      // Wheels pointed where the front axle is going carry no side force: the
+      // driver's input is then pure front slip angle. In a drift that is the
+      // countersteer: as the tail swings out, the wheels follow the front
+      // axle's travel, and the input decides how hard the nose pulls in.
+      const relative = travel + steer * this.wheels[0].surface.peakSlip * s.steerSlipGain;
       const w = clamp((this.forwardSpeed - 5) / 10, 0, 1) * s.steerRelative;
       target = absolute + (relative - absolute) * w;
     }
