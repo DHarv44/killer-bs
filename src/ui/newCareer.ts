@@ -227,10 +227,33 @@ export class NewCareerFlow {
     const nextLabel = last ? 'Sign the papers' : `Next: ${STEPS[this.step + 1][1]}`;
     // The rail sits under the title bar, or inside it on short landscape screens (CSS picks one).
     return `<div class="page wizard"><header class="bar-top"><button class="icon-btn" data-act="prev" aria-label="Back">‹</button>
-        <div class="hq-title"><b>New career</b><span class="dim">Step ${this.step + 1} of ${STEPS.length} · ${STEPS[this.step][1]}</span></div>${rail.replace('class="rail"', 'class="rail in-bar"')}</header>
+        <div class="hq-title"><b>New career</b><span class="dim">Step ${this.step + 1} of ${STEPS.length} · ${STEPS[this.step][1]}</span></div>${rail.replace('class="rail"', 'class="rail in-bar"')}${this.budgetHtml()}</header>
       ${rail}
       <div class="scroll"><div class="form">${body}</div></div>
       <footer class="bar-bottom">${block && this.stepId === 'car' ? `<p class="hint-line bad">${esc(block)}</p>` : ''}${btn(this.step === 0 ? 'Cancel' : 'Back', 'prev')}${btn(nextLabel, 'next', {}, 'primary', !!block)}</footer></div>`;
+  }
+
+  /** The money readout in the title bar: what you start with, and what the chosen car leaves. */
+  private budgetHtml(): string {
+    const s = this.s;
+    const deal = this.deal();
+    let label = 'Budget';
+    let value: string;
+    let bad = false;
+    if (s.difficulty === 'works') {
+      if (deal?.kind === 'works') value = money(worksBudget(deal.maker));
+      else {
+        const all = MAKERS.map((m) => worksBudget(m.name));
+        value = `${money(Math.min(...all))}–${money(Math.max(...all))}`;
+      }
+      label = 'Factory budget';
+    } else if (deal?.kind === 'buy') {
+      const left = this.startMoney() - deal.offer.price * s.cars;
+      label = `Left of ${money(this.startMoney())}`;
+      value = money(left);
+      bad = left < 0;
+    } else value = money(this.startMoney());
+    return `<div class="budget" aria-live="polite"><span>${esc(label)}</span><b class="cash${bad ? ' bad' : ''}">${value}</b></div>`;
   }
 
   private teamStep(): string {

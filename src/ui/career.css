@@ -21,6 +21,9 @@ body[data-view='hq'] .bar-top, body[data-view='create'] .bar-top { padding-left:
 .hq-title { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .hq-title b { font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hq-title span { font-size: 13px; }
+.budget { display: flex; flex-direction: column; align-items: flex-end; flex: none; line-height: 1.1; }
+.budget span { font-size: 12px; color: var(--dim); white-space: nowrap; }
+.budget .cash { white-space: nowrap; }
 .cash { font-size: 20px; font-variant-numeric: tabular-nums; color: var(--yellow); }
 .bar-bottom { padding: 10px calc(12px + var(--sr)) calc(10px + var(--sb)) 12px; border-top: 1px solid rgba(244, 241, 232, 0.12); display: flex; gap: 8px; }
 .bar-bottom button { flex: 1; }
@@ -310,8 +313,8 @@ body[data-view='hq'] .bar-top, body[data-view='create'] .bar-top { padding-left:
 @media (orientation: landscape) and (max-height: 500px) {
   /* Short phones on their side: the step rail moves up into the title bar. */
   .wizard .bar-top { min-height: 52px; }
-  .wizard .bar-top .hq-title span { display: none; }
-  .wizard .bar-top .hq-title { flex: 0 0 auto; }
+  .wizard .bar-top .hq-title { display: none; }
+  .wizard .budget .cash { font-size: 17px; }
   .wizard .bar-top .rail.in-bar { display: grid; flex: 1; padding: 0; border: 0; }
   .wizard > .rail { display: none; }
   .ui .rail button { height: 30px; gap: 4px; font-size: 12px; }
