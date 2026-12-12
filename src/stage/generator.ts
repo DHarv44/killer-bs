@@ -36,12 +36,12 @@ const FOREST: KindTable = {
  * after corner in both directions, tighter bends and many more hairpins.
  */
 const MOUNTAIN: KindTable = {
-  straight: [0.08, [0, 0.08], [55, 90]],
-  sweeper: [0.14, [0.2, 0.45], [55, 85]],
-  medium: [0.3, [0.5, 0.85], [40, 62]],
-  tight: [0.3, [0.85, 1.12], [36, 48]],
+  straight: [0.12, [0, 0.08], [70, 120]],
+  sweeper: [0.22, [0.2, 0.45], [70, 110]],
+  medium: [0.3, [0.45, 0.8], [50, 75]],
+  tight: [0.2, [0.8, 1.05], [40, 52]],
   hairpin: [0.04, [1.25, 1.42], [29, 34]],
-  switchback: [0.14, [0, 0], [0, 0]],
+  switchback: [0.12, [0, 0], [0, 0]],
 };
 
 interface Profile {
@@ -55,7 +55,7 @@ interface Profile {
 }
 const PROFILES: Record<NonNullable<LayoutOptions['profile']>, Profile> = {
   forest: { kinds: FOREST, ladders: 2, alternate: 0.65, drift: 0 },
-  mountain: { kinds: MOUNTAIN, ladders: 4, alternate: 0.75, drift: 0.8 },
+  mountain: { kinds: MOUNTAIN, ladders: 3, alternate: 0.75, drift: 0.8 },
 };
 
 const STEPS = 24; // spline samples per control segment

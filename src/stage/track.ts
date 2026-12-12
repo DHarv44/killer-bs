@@ -113,6 +113,25 @@ export class Track {
   }
 
   /**
+   * Closest point on another stretch of the same road: ignores everything
+   * within `gap` m (along the road) of `s`. For terrain between switchback legs.
+   */
+  closestOther(px: number, pz: number, s: number, gap: number, out: TrackHit, maxDist: number): TrackHit {
+    const cx = Math.floor(px / CELL);
+    const cz = Math.floor(pz / CELL);
+    let best = maxDist * maxDist;
+    const reach = Math.ceil(maxDist / CELL);
+    out.dist = Infinity;
+    for (let gx = cx - reach; gx <= cx + reach; gx++)
+      for (let gz = cz - reach; gz <= cz + reach; gz++) {
+        const list = this.grid.get(this.key(gx, gz));
+        if (!list) continue;
+        for (const i of list) if (Math.abs(this.s[i] - s) > gap) best = this.trySegment(i, px, pz, best, out);
+      }
+    return out;
+  }
+
+  /**
    * Closest point searching only around a known index: follows the road a car
    * is actually on, even where switchback legs run side by side.
    */

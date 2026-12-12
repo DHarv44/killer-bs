@@ -3,7 +3,7 @@ import { smoothstep } from '../core/math';
 import { hash2 } from '../core/rng';
 import type { Ground, GroundSample } from '../physics/ground';
 import { SURFACES, type Surface } from '../physics/surface';
-import { newHit, type Track } from './track';
+import { newHit, type Track, type TrackHit } from './track';
 
 /** Smooth value noise in [-1, 1]. */
 function valueNoise(x: number, z: number, seed: number): number {
@@ -31,14 +31,16 @@ export function naturalHeight(x: number, z: number, seed: number): number {
 
 /**
  * The land a stage is built on. Forest and snow stages roll over hills.
- * Mountain (tarmac) stages hang on a steep hillside: the whole landscape tilts
- * across the stage, so the road runs along a slope with a rock face on one
- * side and a drop on the other.
+ * Mountain (tarmac) stages sit on a big hillside tilted across the stage; the
+ * ground next to the road is then shaped from the road itself (see StageGround).
  */
 export class Landscape {
   readonly mountain: boolean;
   private gx = 0;
   private gz = 0;
+  /** Unit vector pointing uphill (mountain). */
+  readonly ux: number = 0;
+  readonly uz: number = 0;
   constructor(
     readonly seed: number,
     surface: StageSurface,
@@ -51,8 +53,10 @@ export class Landscape {
       const dz = track.z[track.n - 1] - track.z[0];
       const l = Math.hypot(dx, dz) || 1;
       const side = hash2(seed, 3, 17) < 0.5 ? -1 : 1;
-      this.gx = (dz / l) * MOUNTAIN_GRADE * side;
-      this.gz = (-dx / l) * MOUNTAIN_GRADE * side;
+      this.ux = (dz / l) * side;
+      this.uz = (-dx / l) * side;
+      this.gx = this.ux * MOUNTAIN_GRADE;
+      this.gz = this.uz * MOUNTAIN_GRADE;
     }
   }
 
@@ -72,11 +76,18 @@ export function forestDensity(x: number, z: number, seed: number): number {
 
 const SHOULDER = 0.6; // flat gravel shoulder beyond the road edge
 const BLEND = 9; // distance over which the road cut blends into the hills
-// Mountain roads: a steep rock cut on the uphill side, a long drop on the other.
-const CUT_BLEND = 4.5;
-const DROP_BLEND = 13;
-const MAX_DROP = 32; // deepest drop beside a mountain road, m
-const MAX_CUT = 7; // tallest rock face cut beside it; the hillside rises gently above that
+
+/**
+ * A mountain road is a shelf cut into the hillside: the ground beside it
+ * rises steeply on the uphill side (a rock cut, then the slope) and falls away
+ * on the other (a steep bank, then the valley). Heights in m at `out` m beyond
+ * the shoulder, for a road running straight across the slope (f = 1).
+ */
+function shelf(out: number, uphill: boolean): number {
+  return uphill ? 0.95 * Math.min(out, 5) + 0.55 * Math.max(0, out - 5) : -(0.8 * Math.min(out, 14) + 0.42 * Math.max(0, out - 14));
+}
+const SECTION_GAP = 70; // m along the road before another stretch counts as a different leg
+const LEG_REACH = 55; // m: terrain blends between legs this close
 
 /** Fits the road elevation to the hills: smoothed and grade-limited. */
 export function fitRoadHeights(track: Track, land: Landscape | number, maxGrade = 0.11): void {
@@ -120,6 +131,48 @@ export class StageGround implements Ground {
     this.road = SURFACES[surface];
     this.verge = surface === 'snow' ? SURFACES.snow : SURFACES.grass;
     this.land = land ?? new Landscape(seed, surface, track);
+    if (this.land.mountain) {
+      // How squarely each bit of road runs across the slope (+: uphill on its left), smoothed.
+      const n = track.n;
+      const raw = new Float32Array(n);
+      for (let i = 0; i < n; i++) raw[i] = track.tz[i] * this.land.ux - track.tx[i] * this.land.uz;
+      const across = new Float32Array(n);
+      const w = 12;
+      for (let i = 0; i < n; i++) {
+        let sum = 0;
+        let cnt = 0;
+        for (let k = Math.max(0, i - w); k <= Math.min(n - 1, i + w); k++) {
+          sum += raw[k];
+          cnt++;
+        }
+        across[i] = sum / cnt;
+      }
+      this.across = across;
+    }
+  }
+  private across: Float32Array | null = null;
+  private hit2 = newHit();
+
+  /** Ground beside one stretch of mountain road, from that stretch alone. */
+  private besideRoad(x: number, z: number, h: TrackHit, road: number, out: number): number {
+    const a = this.across![h.i];
+    const left = h.lat > 0;
+    const uphill = (a >= 0) === left;
+    const f = Math.min(1, 0.3 + Math.abs(a) * 1.1);
+    let y = road + f * shelf(out, uphill);
+    // Broken ground, not a smooth ramp.
+    y += valueNoise(x / 16, z / 16, this.seed + 31) * 2.4 * smoothstep(2, 10, out);
+    // Far from the road, settle into the big landscape.
+    const far = smoothstep(45, 95, out);
+    if (far > 0) y += (road + Math.max(-45, Math.min(45, this.land.height(x, z) - road)) - y) * far;
+    return y;
+  }
+
+  get roadSurface(): Surface {
+    return this.road;
+  }
+  get vergeSurface(): Surface {
+    return this.verge;
   }
 
   /** The land with no road in it. */
@@ -146,9 +199,17 @@ export class StageGround implements Ground {
     }
     if (h.dist <= hw + SHOULDER) return road;
     const out = h.dist - hw - SHOULDER;
-    const diff = Math.max(-MAX_DROP, Math.min(MAX_CUT + 0.45 * Math.max(0, out - CUT_BLEND), this.land.height(x, z) - road));
-    const w = smoothstep(0, diff > 0 ? CUT_BLEND : DROP_BLEND, out);
-    return road + diff * w;
+    const y1 = this.besideRoad(x, z, h, road, out);
+    if (out > LEG_REACH) return y1;
+    // Between two legs of the road (switchbacks, hairpin ladders): blend the
+    // ground of both so the hillside between them is one slope, not a step.
+    const h2 = tr.closestOther(x, z, h.s, SECTION_GAP, this.hit2, LEG_REACH + 8);
+    if (h2.dist === Infinity) return y1;
+    const out2 = Math.max(0, h2.dist - tr.widthAt(h2) - SHOULDER);
+    if (out2 > LEG_REACH) return y1;
+    const y2 = this.besideRoad(x, z, h2, tr.roadHeightAt(h2.i, h2.t), out2);
+    const w = smoothstep(0, 1, out / Math.max(1e-3, out + out2));
+    return y1 + (y2 - y1) * w;
   }
 
   height(x: number, z: number): number {

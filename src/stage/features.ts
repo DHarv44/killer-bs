@@ -20,12 +20,14 @@ const inFeature = (s: number, features: Feature[], pad = 0) => features.some((f)
  */
 export function shapeRoad(track: Track, features: Feature[], seed: number, spec?: StageSpec): void {
   const roughMul = spec?.rough ?? 1;
-  const widen = spec?.width ?? 0;
+  // Mountain tarmac is a proper two-lane road, if a narrow one.
+  const mountain = spec?.surface === 'tarmac';
+  const widen = (spec?.width ?? 0) + (mountain ? 0.8 : 0);
   for (let i = 0; i < track.n; i++) {
     const s = track.s[i];
     const w = noise1(s / 320, seed + 21);
     let hw = Math.max(1.6, 1.8 + 0.9 * w + widen); // 3.6 m to 5.4 m of road: one car wide, barely
-    if (inFeature(s, features, 20)) hw = Math.min(hw + 0.4, 2.6); // hairpins need a little room
+    if (inFeature(s, features, 20)) hw = Math.min(hw + 0.4, mountain ? 3.4 : 2.6); // hairpins need a little room
     track.hw[i] = hw;
     // Narrow road usually means forest crowding right up to the edge.
     track.verge[i] = 0.5 + 2.2 * noise1(s / 240, seed + 22) * (0.4 + 0.6 * w);

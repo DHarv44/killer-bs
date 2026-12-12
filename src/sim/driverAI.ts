@@ -67,6 +67,10 @@ export class AIDriver {
     this.error = gauss * (0.015 + 0.07 * sloppiness);
   }
 
+  private lastMoving = 0;
+  private backUntil = 0;
+  private backSteer = 1;
+
   /** Lips of the jumps on this stage (distance along the road). */
   jumps: number[] = [];
   private crestFor: Track | null = null;
@@ -194,7 +198,9 @@ export class AIDriver {
     // waiting for the car to get there. Less load, less angle.
     const kTurn = line.k[Math.min(track.n - 1, hit.i + Math.round((6 + speed * 0.3) / track.spacing))];
     const demand = clamp((speed * speed * Math.abs(kTurn)) / (Math.max(0.3, mu) * G), 0, 1);
-    const wantSlip = peakSlip * (this.loose ? 1.15 : 0.8) * Math.pow(demand, 0.7) * flair * this.sideways;
+    // On tarmac a Group B car is still driven sideways through the bends: past
+    // the tires' peak, a little slower, smoking, and that is the show.
+    const wantSlip = peakSlip * (this.loose ? 1.15 : 1.45) * Math.pow(demand, 0.7) * flair * this.sideways;
 
     // Brake late and hard: nothing until the corner demands most of the stopping power.
     let brakeNeed = clamp((need / decel - 0.55) / 0.4, 0, 1);
@@ -238,12 +244,16 @@ export class AIDriver {
       const floor = car.spec.frontDriveShare > 0.1 && gravelLike ? 0.45 : 0.2;
       let thr = speed < target - 0.5 ? 1 : 0.5;
       if (wantSlip > 0.05) thr = clamp(0.95 - over * 2.5 * care, floor, 1);
-      if (over > (gravelLike ? 0.45 : 0.3)) thr = Math.min(thr, gravelLike ? floor : 0.1); // far too sideways: ease off and catch it
+      // Far too sideways: ease off and catch it. (Crawling round a hairpin the
+      // angle is geometry, not a slide: lifting there only bogs the car down.)
+      if (over > (gravelLike ? 0.45 : 0.3) && (gravelLike || speed > 12)) thr = Math.min(thr, gravelLike ? floor : 0.1);
       c.throttle = thr;
       c.brake = 0;
     }
     // Running wide of the line toward the outside of the corner.
-    const outside = kAhead > 1e-3 ? Math.sign(-line.k[look]) * (hit.lat - lineOff) : 0;
+    // Only a real bend has an outside (radius under ~150 m): on a long, gentle
+    // curve a car off the line is just off the line, not running wide.
+    const outside = kAhead > 1 / 150 ? Math.sign(-line.k[look]) * (hit.lat - lineOff) : 0;
     if (outside > 0.5) {
       if (slip > wantSlip + 0.12) {
         // Too sideways and running out of road: lift so the rear tires bite again.
@@ -253,7 +263,9 @@ export class AIDriver {
         // Sideways: braking now only ploughs the front. Stay on it and let the slide carry round.
         c.brake = 0;
         c.throttle = Math.max(c.throttle, 0.55);
-      } else {
+      } else if (speed > 12) {
+        // Lifting to tighten the line only makes sense at speed: slow and
+        // climbing, a lift just stalls the car.
         c.throttle = Math.min(c.throttle, Math.max(0.05, 1 - (outside - 0.5) * 0.5));
         if (outside > 1.2 && speed > 12) c.brake = Math.max(c.brake, Math.min(0.5, (outside - 1.2) * 0.4));
       }
@@ -271,6 +283,22 @@ export class AIDriver {
       const driven = car.spec.frontDriveShare > 0.1 ? 1 : 0.55; // rear-drive puts it down through half the tires
       const canUse = mu * car.spec.mass * G * driven * tractionLeft * (1.05 + 0.15 * (s.nerve / 20));
       c.throttle = Math.min(c.throttle, clamp(canUse / fullDrive, 0.12, 1));
+    }
+    // Nose stuck against a wall or a bank: hold the brake to select reverse,
+    // back out with the wheels turned the other way, then go again.
+    if (Math.abs(car.forwardSpeed) > 1) this.lastMoving = this.clock;
+    if (this.clock >= this.backUntil && this.clock - this.lastMoving > 1.2 && this.clock > 2) {
+      this.backUntil = this.clock + 1.8;
+      this.backSteer = this.steer >= 0 ? -1 : 1;
+    }
+    if (this.clock < this.backUntil) {
+      this.lastMoving = this.clock;
+      this.steer = this.backSteer;
+      c.steer = this.backSteer;
+      c.throttle = this.throttle = 0;
+      c.brake = this.brake = 1;
+      c.handbrake = 0;
+      return c;
     }
     // Feet move at human speed: no chattering between pedals.
     this.throttle = approach(this.throttle, c.throttle, 6 * dt);

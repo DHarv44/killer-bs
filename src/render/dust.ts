@@ -37,14 +37,17 @@ export class Dust {
 
   /** How much the surface throws up (tarmac only tire smoke, gravel and snow a lot). */
   amount = 1;
+  private lifeScale = 1;
   private mat: ShaderMaterial;
 
   /** Dust for gravel, spray for snow, a faint haze of tire smoke on tarmac. */
   setSurface(surface: 'gravel' | 'tarmac' | 'snow'): void {
-    const [c, s, a] = surface === 'snow' ? [0xffffff, 0xc8d3dd, 1] : surface === 'tarmac' ? [0xf2f2ef, 0xb4b4b0, 0.3] : [0xf3ead6, 0xb9a888, 1];
+    const [c, s, a] = surface === 'snow' ? [0xffffff, 0xc8d3dd, 1] : surface === 'tarmac' ? [0xf2f2ef, 0xb4b4b0, 0.45] : [0xf3ead6, 0xb9a888, 1];
     (this.mat.uniforms.color.value as Color).set(c);
     (this.mat.uniforms.shade.value as Color).set(s);
     this.amount = a;
+    // Tire smoke thins out quickly; dust and snow spray hang in the air.
+    this.lifeScale = surface === 'tarmac' ? 0.55 : 1;
     this.clear();
   }
 
@@ -117,7 +120,7 @@ export class Dust {
       this.vel[o + 1] = 2 + Math.random() * 3.5 * heavy;
       this.vel[o + 2] = back.z * kick + back.x * side * out;
       this.age[i] = 0;
-      this.life[i] = 3.5 + Math.random() * 4.5;
+      this.life[i] = (3.5 + Math.random() * 4.5) * this.lifeScale;
       this.grow[i] = (0.8 + Math.random() * 0.6) * heavy;
       this.spin[i] = Math.random() * 6.28;
     }

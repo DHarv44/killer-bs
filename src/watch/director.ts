@@ -127,7 +127,7 @@ export class Director {
     const replay = this.incidents?.inScene ? 0.35 : 1;
     // Loose surfaces throw up dust at any speed; tarmac only smokes when the tires slide.
     const tarmac = this.stage.surface === 'tarmac';
-    const base = tarmac ? Math.max(0, slip - 0.1) * 240 : v * 2.2 + slip * 180;
+    const base = tarmac ? Math.max(0, slip - 0.06) * 340 : v * 2.2 + slip * 180;
     const rate = base * replay * Math.min(1, this.pb.speed <= 4 ? 1 : 4 / this.pb.speed);
     const debt = (this.dustDebt.get(id) ?? 0) + rate * dt;
     const n = Math.floor(debt);

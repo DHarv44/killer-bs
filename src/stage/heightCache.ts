@@ -1,5 +1,5 @@
 import type { Ground, GroundSample } from '../physics/ground';
-import { SURFACES, type Surface } from '../physics/surface';
+import type { Surface } from '../physics/surface';
 import type { StageGround } from './terrain';
 
 const CELL = 1; // m between cached height samples
@@ -36,7 +36,7 @@ export class CachedGround implements Ground {
         const x = x0 + i * CELL;
         const z = z0 + j * CELL;
         h[j * STRIDE + i] = this.source.height(x, z);
-        road[j * STRIDE + i] = this.source.surfaceAt(x, z) === SURFACES.gravel ? 1 : 0;
+        road[j * STRIDE + i] = this.source.surfaceAt(x, z) === this.source.roadSurface ? 1 : 0;
       }
     c = { h, road };
     this.chunks.set(key, c);
@@ -69,7 +69,8 @@ export class CachedGround implements Ground {
     const cx = Math.floor(ix / SIZE);
     const cz = Math.floor(iz / SIZE);
     const c = this.chunk(cx, cz);
-    return c.road[(iz - cz * SIZE) * STRIDE + (ix - cx * SIZE)] ? SURFACES.gravel : SURFACES.grass;
+    // The stage's own road and verge: tarmac and grass, gravel and grass, snow and snow.
+    return c.road[(iz - cz * SIZE) * STRIDE + (ix - cx * SIZE)] ? this.source.roadSurface : this.source.vergeSurface;
   }
 
   sample(x: number, z: number, out: GroundSample): GroundSample {

@@ -69,6 +69,9 @@ describe('career', () => {
     const ds = driverStandings(c);
     expect(ds[0].points).toBeGreaterThanOrEqual(20);
 
+    // This checks the season mechanics, not the economy: keep the team solvent
+    // so the year turns whatever the three rallies cost.
+    c.money = Math.max(c.money, 0);
     const rep = endSeason(c);
 
     expect(rep.lines.length).toBeGreaterThan(0);

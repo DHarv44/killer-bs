@@ -53,7 +53,7 @@ export function buildStage(input: number | StageSpec): Stage {
   const terrain = new StageGround(track, seedUsed, spec.surface, land);
   const trees = scatterTrees(track, seedUsed, (x, z) => terrain.height(x, z), 75, mountain ? 0.35 : 1);
   const rocks = scatterRocks(track, seedUsed, (x, z) => terrain.height(x, z));
-  const walls = mountain ? placeWalls(track, seedUsed, (x, z) => terrain.natural(x, z), START_S - 20, track.length) : [];
+  const walls = mountain ? placeWalls(track, seedUsed, (x, z) => terrain.height(x, z), START_S - 20, track.length) : [];
   return {
     seed,
     spec,

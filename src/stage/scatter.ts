@@ -161,7 +161,7 @@ export function scatterRocks(track: Track, seed: number, heightAt: (x: number, z
  * the only thing between a car and the valley. Broken here and there, as old
  * walls are.
  */
-export function placeWalls(track: Track, seed: number, natural: (x: number, z: number) => number, from: number, to: number): WallPiece[] {
+export function placeWalls(track: Track, seed: number, ground: (x: number, z: number) => number, from: number, to: number): WallPiece[] {
   const out: WallPiece[] = [];
   for (let i = 0; i < track.n; i++) {
     const s = track.s[i];
@@ -173,9 +173,9 @@ export function placeWalls(track: Track, seed: number, natural: (x: number, z: n
       // Left of travel is (tz, -tx).
       const lx = track.tz[i] * side;
       const lz = -track.tx[i] * side;
-      const probe = hw + 9;
-      const drop = track.y[i] - natural(track.x[i] + lx * probe, track.z[i] + lz * probe);
-      if (drop < 2.5) continue;
+      const probe = hw + 7;
+      const drop = track.y[i] - ground(track.x[i] + lx * probe, track.z[i] + lz * probe);
+      if (drop < 2.6) continue;
       const lat = hw + 1.3;
       out.push({ x: track.x[i] + lx * lat, z: track.z[i] + lz * lat, y: track.y[i], yaw: Math.atan2(track.tx[i], track.tz[i]), len: track.spacing * 1.3 });
     }
