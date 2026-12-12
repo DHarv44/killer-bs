@@ -16,7 +16,7 @@ import { blockBrowserGestures, enterFullscreen, isTouchDevice, onBackground, sto
 import { CAM_LABEL, type CamMode } from './render/cameras';
 import { ChaseCam } from './render/chaseCam';
 import { Dust } from './render/dust';
-import { GarageScene } from './render/garageScene';
+import { FULL_VIEW, GarageScene, type GarageCar, type Viewport } from './render/garageScene';
 import { createWorld } from './render/sceneSetup';
 import type { StageRun } from './sim/runStage';
 import { simulateStage } from './sim/simClient';
@@ -95,7 +95,7 @@ function resize(): void {
   world.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * RES_SCALE[quality]);
   world.renderer.setSize(w, h, false);
   cam.resize(w / h);
-  garage.resize(w / h);
+  garage.resize(w, h);
 }
 
 const save = () => career && !career.over && saveCareer(career);
@@ -108,7 +108,9 @@ function title(): void {
   const c = loadCareer();
   const name = c && !c.over ? `${playerTeam(c).name}, ${c.year}` : null;
   scene3d = 'garage';
+  garage.setMode('showroom');
   garage.setCars([{ archetype: 'mid-awd', cls: 'B', livery: { body: 0xf2efe6, stripe: 0xc4302b }, damage: 0 }]);
+  garage.setTeam({ body: 0xf2efe6, stripe: 0xc4302b });
   body.dataset.view = 'title';
   setPhase('ui');
   ui.show(titleHtml(name), (a) => {
@@ -116,11 +118,7 @@ function title(): void {
       career = c;
       if (c.rally) openRally();
       else openHq('rally');
-    } else if (a === 'new') new NewCareerFlow(ui, (nc) => {
-      career = nc;
-      save();
-      openHq('team');
-    }, title).show();
+    } else if (a === 'new') newCareer();
     else if (a === 'quick') {
       scene3d = 'stage';
       quick.open();
@@ -128,13 +126,42 @@ function title(): void {
   });
 }
 
+function newCareer(): void {
+  body.dataset.view = 'create';
+  setPhase('ui');
+  let shown = '';
+  new NewCareerFlow(ui, {
+    done: (nc) => {
+      career = nc;
+      save();
+      openHq('team');
+    },
+    back: title,
+    preview: (car: GarageCar) => {
+      // Only rebuild the model when the car or its paint changed.
+      const key = JSON.stringify(car);
+      if (key === shown) return;
+      shown = key;
+      garage.setCars([car]);
+      garage.setTeam(car.livery);
+    },
+  }).show();
+}
+
 // ---------- headquarters ----------
+
+function workshopCars(c: Career): void {
+  const me = playerTeam(c);
+  garage.setCars(me.crews.map((cr) => carOf(c, cr.car)!).map((car) => ({ archetype: car.archetype, cls: car.cls, livery: car.livery, damage: car.damage })));
+  garage.setTeam(me.livery);
+}
 
 function openHq(tab: HqTab): void {
   const c = career!;
   scene3d = 'garage';
-  const me = playerTeam(c);
-  garage.setCars(me.crews.map((cr) => carOf(c, cr.car)!).map((car) => ({ archetype: car.archetype, cls: car.cls, livery: car.livery, damage: car.damage })));
+  garage.setMode('workshop');
+  garage.focus(null);
+  workshopCars(c);
   body.dataset.view = 'hq';
   setPhase('ui');
   const hq = new Hq(ui, c, {
@@ -155,6 +182,8 @@ function openHq(tab: HqTab): void {
       save();
       title();
     },
+    focusCar: (i) => garage.focus(i),
+    refreshCars: () => workshopCars(c),
   });
   hq.tab = tab;
   hq.show();
@@ -335,6 +364,29 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyC') cycleCamera();
 });
 
+/**
+ * The part of the 3D view the career screens leave uncovered, so the garage
+ * camera can frame the cars there: left of the side panel in landscape,
+ * above the title card in portrait.
+ */
+function garageViewport(): Viewport {
+  const canvas = world.renderer.domElement.getBoundingClientRect();
+  const panel = ui.el.querySelector<HTMLElement>(body.dataset.view === 'title' ? '.title-card' : '.page');
+  if (!panel || ui.el.hidden || canvas.width < 1 || canvas.height < 1) return FULL_VIEW;
+  const r = panel.getBoundingClientRect();
+  const vp = { ...FULL_VIEW };
+  // No overlap (portrait HQ: the panel sits below the picture).
+  if (r.top >= canvas.bottom - 1 || r.bottom <= canvas.top + 1 || r.left >= canvas.right - 1 || r.right <= canvas.left + 1) return vp;
+  const gap = { l: r.left - canvas.left, r: canvas.right - r.right, t: r.top - canvas.top, b: canvas.bottom - r.bottom };
+  // Frame the cars in the larger free area beside or above/below the panel.
+  if (Math.max(gap.l, gap.r) * canvas.height >= Math.max(gap.t, gap.b) * canvas.width) {
+    if (gap.l > gap.r) vp.x1 = gap.l / canvas.width;
+    else vp.x0 = 1 - gap.r / canvas.width;
+  } else if (gap.t > gap.b) vp.y1 = gap.t / canvas.height;
+  else vp.y0 = 1 - gap.b / canvas.height;
+  return vp;
+}
+
 let last = performance.now();
 function frame(now: number): void {
   requestAnimationFrame(frame);
@@ -349,7 +401,7 @@ function frame(now: number): void {
     }
   }
   if (scene3d === 'garage' && (phase === 'ui' || phase === 'loading')) {
-    garage.update(dt, body.dataset.view === 'title' ? 0 : window.innerWidth > window.innerHeight ? 1 : 0);
+    garage.update(dt, garageViewport());
     world.renderer.render(garage.scene, garage.camera);
   } else world.renderer.render(world.scene, cam.camera);
   perf.frame(dt, session?.sim ? `${session.sim.done} cars simulated` : '', world.renderer);

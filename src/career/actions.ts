@@ -4,7 +4,7 @@ import type { CarClass } from '../sim/entries';
 import { carOf, playerTeam } from './create';
 import { devCost, evoCost, makerOf, newCarCost, rebuildCost, repairCost } from './carPerf';
 import { personById } from './people';
-import { PARTS, type Career, type Part, type Person } from './types';
+import { PARTS, type Car, type Career, type Part, type Person } from './types';
 
 /** Every action returns null on success or a reason it cannot be done. */
 export type Result = string | null;
@@ -73,38 +73,66 @@ export function setCrew(c: Career, n: number): void {
   playerTeam(c).crew = clamp(Math.round(n), 2, 24);
 }
 
+const engineerRating = (c: Career) => personById(c, playerTeam(c).engineer)?.rating ?? 4;
+
+/**
+ * What the player actually pays: the chief engineer, stolen blueprints and a
+ * supplier deal all move the price. The screens show these, the actions charge them.
+ */
+export function devPrice(c: Career, car: Car, part: Part): number {
+  const cost = Math.round(devCost(car, part) * (1.15 - engineerRating(c) / 40));
+  return c.intel.blueprints.includes(part) ? Math.round(cost / 2) : cost;
+}
+/** Rallies until a development project is ready. */
+export const devTime = (c: Career) => Math.max(1, 3 - Math.round(engineerRating(c) / 8));
+export const rebuildPrice = (c: Career, car: Car, part: Part) => Math.round(rebuildCost(car, part) * (1 - supplierDiscount(c)));
+export const repairPrice = (c: Career, car: Car) => Math.round(repairCost(car) * (1 - supplierDiscount(c)));
+/** Parts below this condition are flagged as worn and covered by a full service. */
+export const WORN = 0.7;
+export const wornParts = (car: Car) => PARTS.filter((p) => car.wear[p] < WORN);
+export const servicePrice = (c: Career, car: Car) => wornParts(car).reduce((a, p) => a + rebuildPrice(c, car, p), 0);
+
 /** Start a development project on one part of one car. */
 export function develop(c: Career, carId: number, part: Part): Result {
   const car = carOf(c, carId);
   if (!car) return 'No such car.';
   if (c.projects.some((p) => p.carId === carId && p.part === part)) return 'Already in development.';
   if (car.dev[part] >= car.cap) return 'Homologation limit reached: an evolution is needed first.';
-  const blue = c.intel.blueprints.indexOf(part);
-  const me = playerTeam(c);
-  const eng = personById(c, me.engineer)?.rating ?? 4;
-  let cost = Math.round(devCost(car, part) * (1.15 - eng / 40));
-  if (blue >= 0) cost = Math.round(cost / 2);
+  const cost = devPrice(c, car, part);
   if (c.money < cost) return `Costs $${cost}k.`;
+  const blue = c.intel.blueprints.indexOf(part);
   if (blue >= 0) c.intel.blueprints.splice(blue, 1);
   c.money -= cost;
-  c.projects.push({ carId, part, cost, ready: Math.max(1, 3 - Math.round(eng / 8)) });
+  c.projects.push({ carId, part, cost, ready: devTime(c) });
   return null;
 }
 
 export function rebuild(c: Career, carId: number, part: Part): Result {
   const car = carOf(c, carId);
   if (!car) return 'No such car.';
-  const cost = Math.round(rebuildCost(car, part) * (1 - supplierDiscount(c)));
+  const cost = rebuildPrice(c, car, part);
   if (c.money < cost) return `Costs $${cost}k.`;
   c.money -= cost;
   car.wear[part] = 1;
   return null;
 }
 
+/** Rebuild every worn part of one car in one go. All or nothing. */
+export function rebuildWorn(c: Career, carId: number): Result {
+  const car = carOf(c, carId);
+  if (!car) return 'No such car.';
+  const worn = wornParts(car);
+  if (!worn.length) return 'Nothing is worn.';
+  const cost = servicePrice(c, car);
+  if (c.money < cost) return `Costs $${cost}k.`;
+  for (const p of worn) rebuild(c, carId, p);
+  return null;
+}
+
 export function repair(c: Career, carId: number): Result {
   const car = carOf(c, carId);
   if (!car) return 'No such car.';
-  const cost = Math.round(repairCost(car) * (1 - supplierDiscount(c)));
+  const cost = repairPrice(c, car);
   if (c.money < cost) return `Costs $${cost}k.`;
   c.money -= cost;
   car.damage = 0;

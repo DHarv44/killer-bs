@@ -139,13 +139,19 @@ export function createCareer(settings: CareerSettings, deal: CarDeal, seed = Mat
   return c;
 }
 
+/** A manufacturer's season budget for its works team: patient boards spend more. */
+export function worksBudget(maker: string): number {
+  const m = MAKERS.find((x) => x.name === maker)!;
+  return Math.round(2400 + 300 * (m.patience - 2));
+}
+
 function addPlayer(c: Career, rng: Rng, deal: CarDeal): void {
   const s = c.settings;
   const maker = deal.kind === 'works' ? deal.maker : deal.offer.maker;
   const cls: CarClass = deal.kind === 'works' ? 'B' : deal.offer.cls;
   const t = emptyTeam(c, s.team, s.country, deal.kind === 'works', maker, cls, s.colors, 0.5);
   t.player = true;
-  t.crew = s.difficulty === 'garage' ? 3 : s.difficulty === 'privateer' ? 6 : 12;
+  t.crew = DIFFICULTIES[s.difficulty].crew;
   c.teams.unshift(t);
   for (let k = 0; k < s.cars; k++) {
     const car = deal.kind === 'works' ? newCar(c.nextId++, t.id, maker, 'B', c.year, 4, s.colors) : newCar(c.nextId++, t.id, maker, cls, deal.offer.year, deal.offer.level, s.colors);
@@ -158,9 +164,8 @@ function addPlayer(c: Career, rng: Rng, deal: CarDeal): void {
     t.crews.push({ car: car.id, driver: null, codriver: null });
   }
   if (deal.kind === 'works') {
-    const m = MAKERS.find((x) => x.name === maker)!;
-    const budget = Math.round(2400 + 300 * (m.patience - 2));
-    c.board = { budget, target: 3, patience: m.patience };
+    const budget = worksBudget(maker);
+    c.board = { budget, target: 3, patience: MAKERS.find((x) => x.name === maker)!.patience };
     c.money = budget;
   }
   if (s.difficulty === 'privateer') {

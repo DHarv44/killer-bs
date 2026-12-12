@@ -3,7 +3,7 @@ import { NAT_NAMES, RALLIES } from '../career/data';
 import { driverStandings, teamStandings } from '../career/season';
 import type { Career } from '../career/types';
 import { btn, esc, money, type UiRoot } from './dom';
-import { garageAct, garageTab } from './hqGarage';
+import { GARAGE_CHANGES_CARS, garageAct, garageTab, newGarageState, type GarageTabState } from './hqGarage';
 import { intelTab, moneyAct, moneyTab } from './hqMoney';
 import { crewProblems, teamAct, teamTab, type TeamTabState } from './hqTeam';
 
@@ -24,12 +24,17 @@ export interface HqHooks {
   skipRally(): void;
   save(): void;
   quit(): void;
+  /** Point the workshop camera at one car (index into the crews), or the line-up. */
+  focusCar(i: number | null): void;
+  /** The cars changed shape or condition: redraw them. */
+  refreshCars(): void;
 }
 
 /** Team headquarters: the hub between rallies. */
 export class Hq {
   tab: HqTab = 'rally';
   private team: TeamTabState = { market: 'driver', seat: null };
+  private garage: GarageTabState = newGarageState();
   private table: 'drivers' | 'teams' | 'A' | 'N' = 'drivers';
 
   constructor(
@@ -41,13 +46,14 @@ export class Hq {
   show(keepScroll = false): void {
     const c = this.c;
     const me = playerTeam(c);
-    const body = this.tab === 'rally' ? this.rallyTab() : this.tab === 'team' ? teamTab(c, this.team) : this.tab === 'garage' ? garageTab(c) : this.tab === 'money' ? moneyTab(c) : this.tab === 'intel' ? intelTab(c) : this.tableTab();
+    const body = this.tab === 'rally' ? this.rallyTab() : this.tab === 'team' ? teamTab(c, this.team) : this.tab === 'garage' ? garageTab(c, this.garage) : this.tab === 'money' ? moneyTab(c) : this.tab === 'intel' ? intelTab(c) : this.tableTab();
     const html = `<div class="page hq"><header class="bar-top"><button class="icon-btn" data-act="quit" aria-label="Main menu">‹</button>
       <div class="hq-title"><b>${esc(me.name)}</b><span class="dim">${c.year} · round ${Math.min(c.round + 1, c.calendar.length)}/${c.calendar.length}</span></div>
       <b class="cash ${c.money < 0 ? 'bad' : ''}">${money(c.money)}</b></header>
       <nav class="tabs">${TABS.map(([k, l]) => btn(l, 'tab', { v: k }, k === this.tab ? 'sel' : '')).join('')}</nav>
       <div class="scroll">${body}</div></div>`;
     this.ui.show(html, (a, d) => this.act(a, d), keepScroll);
+    this.hooks.focusCar(this.tab === 'garage' && this.garage.view === 'cars' ? this.garage.car : null);
   }
 
   private act(a: string, d: DOMStringMap): void {
@@ -55,6 +61,7 @@ export class Hq {
     if (a === 'tab') {
       this.tab = d.v as HqTab;
       this.team.seat = null;
+      this.garage.armed = null;
       return this.show();
     }
     if (a === 'quit') return this.hooks.quit();
@@ -64,10 +71,12 @@ export class Hq {
       this.table = d.v as typeof this.table;
       return this.show(true);
     }
-    const msg = this.tab === 'team' ? teamAct(c, this.team, a, d) : this.tab === 'garage' ? garageAct(c, a, d) : moneyAct(c, a, d);
+    const msg = this.tab === 'team' ? teamAct(c, this.team, a, d) : this.tab === 'garage' ? garageAct(c, this.garage, a, d) : moneyAct(c, a, d);
     if (msg) this.ui.toast(msg);
+    if (this.tab === 'garage' && GARAGE_CHANGES_CARS.has(a)) this.hooks.refreshCars();
     this.hooks.save();
-    this.show(true);
+    // Switching car or sub-view starts at the top; everything else keeps the place.
+    this.show(!(this.tab === 'garage' && (a === 'view' || a === 'car')));
   }
 
   private rallyTab(): string {

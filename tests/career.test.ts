@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { hire, develop } from '../src/career/actions';
-import { carOffers, createCareer, playerTeam } from '../src/career/create';
+import { develop, devPrice, hire, rebuildWorn, servicePrice, wornParts } from '../src/career/actions';
+import { carOf, carOffers, createCareer, playerTeam } from '../src/career/create';
 import { simEntries, rivalSetups, startRally, stageFor } from '../src/career/rallyField';
 import { resolveStage, service } from '../src/career/rallyStage';
 import { classification, driverStandings, endSeason, finishRally } from '../src/career/season';
@@ -98,4 +98,32 @@ describe('career', () => {
     };
     expect(avg('B')).toBeLessThan(avg('N'));
   }, 240000);
+
+  it('charges what the garage shows: development, blueprints and a full service', () => {
+    const s = settings();
+    const c = createCareer(s, { kind: 'buy', offer: carOffers(s, 1)[0] }, 11);
+    staff(c);
+    const car = carOf(c, playerTeam(c).crews[0].car)!;
+    c.money = 5000;
+    const shown = devPrice(c, car, 'engine');
+    let before = c.money;
+    expect(develop(c, car.id, 'engine')).toBeNull();
+    expect(before - c.money).toBe(shown);
+    c.intel.blueprints.push('suspension');
+    const cheap = devPrice(c, car, 'suspension');
+    before = c.money;
+    expect(develop(c, car.id, 'suspension')).toBeNull();
+    expect(before - c.money).toBe(cheap);
+    expect(c.intel.blueprints).not.toContain('suspension');
+
+    car.wear.engine = 0.3;
+    car.wear.chassis = 0.5;
+    expect(wornParts(car)).toEqual(expect.arrayContaining(['engine', 'chassis']));
+    const service = servicePrice(c, car);
+    before = c.money;
+    expect(rebuildWorn(c, car.id)).toBeNull();
+    expect(before - c.money).toBe(service);
+    expect(wornParts(car)).toHaveLength(0);
+    expect(rebuildWorn(c, car.id)).not.toBeNull();
+  });
 });
